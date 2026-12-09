@@ -39,9 +39,9 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://glimmer.science"
+Documentation = "https://docs.glimmer.science"
 Repository = "https://github.com/opscientia/glimmer"
 Issues = "https://github.com/opscientia/glimmer/issues"
-Documentation = "https://github.com/opscientia/glimmer/blob/main/README.md"
 Changelog = "https://github.com/opscientia/glimmer/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
