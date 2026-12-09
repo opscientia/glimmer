@@ -29,10 +29,9 @@ jobs:
       - name: Verify version, badge, and documentation link hygiene
         run: |
           python - <<'PY'
-          import pathlib, re, tomllib
+          import importlib.metadata, pathlib, re
           root = pathlib.Path(".")
-          pyproj = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-          pkg_ver = pyproj["project"]["version"]
+          pkg_ver = importlib.metadata.version("glimmer-rokb")
           schema_ver = (root / "glimmer/schema/glimmer-version").read_text(encoding="utf-8").strip()
           assert pkg_ver.split(".")[:2] == schema_ver.split(".")[:2], f"Package {pkg_ver} incompatible with schema {schema_ver}"
           readme = (root / "README.md").read_text(encoding="utf-8")
