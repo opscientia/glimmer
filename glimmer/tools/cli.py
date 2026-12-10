@@ -63,6 +63,11 @@ def cmd_install_skill(extra_argv):
     _forward_module(installer_main, extra_argv)
 
 
+def cmd_doctor(extra_argv):
+    from glimmer.tools.doctor import main as doctor_main
+    _forward_module(doctor_main, extra_argv)
+
+
 def _run_args(args, mode):
     argv = [args.rokb, args.node_id, "--mode", mode]
     if args.manifest:      argv += ["--manifest", args.manifest]
@@ -134,7 +139,7 @@ def cmd_version(args):
 
 
 PASSTHROUGH_QUERY = {"summary", "query", "neighbors", "search"}
-PASSTHROUGH_SYNC = {"sync", "status", "init", "hash", "amend", "migrate-references"}
+PASSTHROUGH_SYNC = {"sync", "status", "init", "add", "hash", "amend", "migrate-references"}
 
 
 def main(argv=None):
@@ -148,6 +153,13 @@ def main(argv=None):
             return
         if cmd in PASSTHROUGH_SYNC:
             cmd_sync_passthrough(cmd, raw_argv[1:])
+            return
+        if cmd == "doctor":
+            cmd_doctor(raw_argv[1:])
+            return
+        if cmd == "run" and any(tok in ("--experiment", "-e") or tok.startswith("--experiment=") for tok in raw_argv[1:]):
+            from glimmer.tools.run import _main_capture
+            _forward_module(_main_capture, raw_argv[1:])
             return
         if cmd == "install-skill":
             cmd_install_skill(raw_argv[1:])
@@ -164,9 +176,11 @@ def main(argv=None):
     sub.add_parser("query", help="filter nodes by type, frontmatter fields, and edges (metadata-only by default)")
     sub.add_parser("neighbors", help="traverse N-hop neighborhood around a node (metadata-only by default)")
     sub.add_parser("search", help="BM25 search over node sidecars and Markdown bodies")
-    sub.add_parser("sync", help="refresh body hashes, rebuild enriched _glimmer-index.json, and validate")
+    sub.add_parser("sync", help="refresh body hashes, compile relational edges, rebuild _glimmer-index.json, and validate")
     sub.add_parser("status", help="check hash, index, validation, and draft/artifact drift")
-    sub.add_parser("init", help="bootstrap a fresh Glimmer RO-KB")
+    sub.add_parser("doctor", help="run the 7-invariant epistemic and cryptographic graph integrity audit")
+    sub.add_parser("init", help="bootstrap a fresh Glimmer RO-KB (with optional --ci workflow and pre-commit gate)")
+    sub.add_parser("add", help="author a canonical node with query-before-mint deduplication and lifecycle checks")
     sub.add_parser("hash", help="print sha256:<hex> for a file")
     sub.add_parser("amend", help="scaffold a dated amendment record for an evolving method node")
     sub.add_parser("migrate-references", help="tag or convert external publication nodes (dry-run by default)")

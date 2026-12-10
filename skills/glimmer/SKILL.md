@@ -20,7 +20,7 @@ glimmer summary <rokb>
 Check `node-count`, `by-type`, `star-hubs` (nodes with degree ≥ 10 such as `program-*`), `root-node`, `entrypoints`, and whether the index is enriched. If the graph has not been initialized yet, bootstrap it with:
 
 ```sh
-glimmer init <rokb> --name "<project>" --with-profile --agents-snippet
+glimmer init <rokb> --name "<project>" --with-profile --agents-snippet --ci
 ```
 
 ## 2. Query & Traverse Safely (Metadata-Only by Default)
@@ -49,17 +49,21 @@ Pass `--graph exports/workspace/graph.json` to query a compiled workspace editio
 
 See [Epistemic Authoring Guide](references/epistemic-authoring.md) for node templates and edge conventions.
 
-## 4. Sync, Validate & Catch Drift
+## 4. Sync, Run, Validate & Catch Drift
 
-Before finishing edits — or at the start of a session after a writing sprint — check drift and sync metadata in one loop:
+Execute reproducible analyses without manual YAML authoring, and audit all 7 epistemic and cryptographic invariants before finishing edits:
 
 ```sh
-glimmer status <rokb>
+glimmer add <rokb> --type experiment --name "<Experiment Title>"
+glimmer run <rokb> --experiment <exp-id> -- python analysis/run_model.py
 glimmer sync <rokb>
+glimmer doctor <rokb> --strict
 ```
 
-- `glimmer status` surfaces body-hash mismatches, stale or unenriched `_glimmer-index.json`, schema errors/warnings, and **draft/artifact drift** (files in `writing/`, `exports/`, `artifacts/` newer than the graph or unregistered in `workspace.json`).
-- `glimmer sync` recomputes body `provenance-hash` values, regenerates the enriched `_glimmer-index.json`, validates the graph, and optionally triggers a configured workspace rebuild (`--build-workspace`). Use `glimmer sync --check` in CI.
+- `glimmer add` checks for semantically overlapping `concept`/`experiment` nodes before minting duplicates and enforces strict lifecycle transitions (`experiment` updated in place; `derivative` supersession requires `--superseded-by`).
+- `glimmer status` surfaces body-hash mismatches, stale `_glimmer-index.json`, schema errors/warnings, and **draft/artifact drift**.
+- `glimmer sync` recomputes body `provenance-hash` values, auto-compiles relational fields (`based-on`, `method`, `inputs`, `outputs`, `experiment`, `superseded-by`) into `edges:`, regenerates `_glimmer-index.json`, and exits `0` when `errors == 0` (`--strict` exits `2` on warnings).
+- `glimmer doctor --strict` enforces all 7 invariants (schema/index freshness, 0 broken edges, 0 orphans, grounded findings, lifecycle discipline, live SHA-256 script/input/output checks, and raw `sub-*` PII firewall).
 
 See [Sync & Drift Guide](references/sync-and-drift.md) for CI checks, migration, and recovery.
 

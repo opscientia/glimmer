@@ -1,12 +1,12 @@
-# Sync, Bootstrap & Drift Detection Guide (v0.7.0)
+# Sync, Bootstrap & Drift Detection Guide (v0.8.0)
 
 ## Bootstrapping a New Project (`glimmer init`)
 
 ```sh
-glimmer init research-program --name "My Research Program" --domain my-domain --with-profile --agents-snippet
+glimmer init research-program --name "My Research Program" --domain my-domain --with-profile --agents-snippet --ci
 ```
 
-Creates standard folders (`concepts/`, `methods/`, `experiments/`, `datasets/`, `publications/`, `references/`, `standards/`, `_glimmer-amendments/`), a starter `program` node (`index.md`), an enriched `_glimmer-index.json`, and an optional local profile + `AGENTS.glimmer.md` snippet.
+Creates standard folders (`concepts/`, `methods/`, `experiments/`, `datasets/`, `publications/`, `references/`, `standards/`, `_glimmer-amendments/`), a starter `program` node (`index.md`), an enriched `_glimmer-index.json`, an optional local profile + `AGENTS.glimmer.md` snippet, and (with `--ci`) `.github/workflows/glimmer-verify.yml` + `.githooks/pre-commit`.
 
 ## Daily Authoring Loop (`glimmer status` & `glimmer sync`)
 
@@ -27,11 +27,19 @@ glimmer sync research-program --build-workspace
 3. **Schema validation** — core + local profile errors and advisory warnings.
 4. **Draft & artifact drift** — scans sibling project directories (`writing/`, `exports/`, `artifacts/`, `manuscript/`, `drafts/`, `papers/`, plus any `--watch-dir`) for files newer than the newest graph timestamp or unregistered in `workspace.json` `artifacts` / node `upstream-refs`.
 
-### CI / Non-Destructive Check Mode
+### CI / Non-Destructive Check Mode & 7-Invariant Doctor
 
 ```sh
-glimmer sync research-program --check      # exits 1 if hashes/index are stale or errors exist; 2 on warnings
-glimmer validate research-program --json   # structured validation report
+glimmer sync research-program --check         # exits 1 if hashes/edges/index are stale or errors exist; 0 on clean/warnings (2 with --strict)
+glimmer doctor research-program --strict      # enforces 7 epistemic & cryptographic SHA-256 invariants + PII firewall
+glimmer validate research-program --json      # structured validation report
+```
+
+## Zero-YAML Runs & Query-Before-Mint Authoring (`v0.8.0`)
+
+```sh
+glimmer add research-program --type experiment --name "Threshold adaptation benchmark"
+glimmer run research-program --experiment exp-threshold-adaptation-benchmark -- python analysis/run_bench.py
 ```
 
 ## Migrating v0.6 External Publications

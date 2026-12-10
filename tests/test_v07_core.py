@@ -197,7 +197,7 @@ class GlimmerV07Tests(unittest.TestCase):
 
     def test_enriched_index_structure_and_backwards_compatibility(self):
         idx = json.loads((self.rokb / "_glimmer-index.json").read_text(encoding="utf-8"))
-        self.assertEqual(idx["schema"], "glimmer/v0.7.0")
+        self.assertEqual(idx["schema"], f"glimmer/v{gsync._schema_version()}")
         self.assertEqual(idx["root-node"], "program-demo")
         self.assertEqual(idx["node-count"], 7)
         by_id = {n["id"]: n for n in idx["nodes"]}
