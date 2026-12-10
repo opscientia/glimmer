@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "glimmer-rokb"
-version = "0.7.1"
+version = "0.8.0"
 description = "Research-object knowledge base: schema validation, live graph querying, retrieval, provenance sync, and executable verification"
 readme = "README.md"
 authors = [

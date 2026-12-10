@@ -14,6 +14,7 @@ supported formats, migration requirements and untested integration boundaries.
 
 import sys, os, json, hashlib, argparse, shutil, subprocess, xml.dom.minidom
 import io, math, re, shlex
+from datetime import datetime, timezone
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
@@ -231,6 +232,13 @@ def _verify_pin(pin, path):
     backends and symlink blobs are unsupported and fail closed.
     """
     checks = []
+    sha_pin = pin.get("sha256")
+    if sha_pin is not None:
+        m_sha = re.fullmatch(r"(?:sha256:)?([0-9a-fA-F]{64})", str(sha_pin).strip())
+        if not m_sha:
+            return False, "sha256 pin must be 64 hex chars (optionally prefixed with sha256:)"
+        actual_hex = sha256_file(path).split(":", 1)[1]
+        checks.append(actual_hex == m_sha.group(1).lower())
     key = pin.get("datalad-annex-key")
     if key:
         match = re.fullmatch(r"(SHA256|MD5)E?-s([0-9]+)--([0-9a-fA-F]+)(?:\..*)?", str(key))
@@ -479,8 +487,8 @@ def project_root(rokb, explicit=None):
     if explicit is not None:
         return Path(explicit).resolve()
     rokb = Path(rokb).resolve()
-    # Preserve the documented .../rokb layout; an index at the project root also works.
-    return rokb.parent if rokb.name == "rokb" else rokb
+    # Preserve the documented .../rokb and .../research-program layouts; an index at the project root also works.
+    return rokb.parent if rokb.name in ("rokb", "research-program") else rokb
 
 
 def _tier(fm, pin):
@@ -689,6 +697,22 @@ def write_verdict_back(rokb, node_id, verdict: RunVerdict):
                 pin["expected-hash"] = produced[pin["node"]]
     if verdict.verdict not in SUCCESS:
         fm["status"] = "failed"
+    attempt_ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    attempts = list(fm.get("attempts") or []) if isinstance(fm.get("attempts"), list) else []
+    attempt_rec = {
+        "attempt-id": f"attempt-{len(attempts) + 1:03d}",
+        "timestamp": attempt_ts,
+        "mode": verdict.mode,
+        "verdict": verdict.verdict,
+        "tier": verdict.tier,
+        "runner-version": RUNNER_VERSION,
+        "exit-code": verdict.exit_code,
+        "outputs-checked": verdict.outputs,
+    }
+    if verdict.notes:
+        attempt_rec["notes"] = verdict.notes
+    attempts.append(attempt_rec)
+    fm["attempts"] = attempts
     if is_json:
         Path(path).write_text(json.dumps(_json_safe(fm), indent=2, allow_nan=False) + "\n")
     else:
@@ -720,9 +744,544 @@ def write_manifest(verdicts, path):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Zero-YAML Execution Wrapper (v0.8): glimmer run [rokb] --experiment <id> -- <cmd...>
+# ─────────────────────────────────────────────────────────────────────────────
+CAPTURE_WATCH_DIRS = ("analysis", "out", "outputs", "results", "artifacts", "exports")
+
+
+def _slug(text: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    return s or "item"
+
+
+def _autodetect_rokb(cwd: Path) -> Path:
+    for candidate in (cwd / "research-program", cwd / "rokb", cwd):
+        if (candidate / "_glimmer-index.json").is_file():
+            return candidate
+    raise FileNotFoundError(
+        "Could not auto-detect RO-KB (_glimmer-index.json not found in ./research-program, ./rokb, or .); pass <rokb> explicitly."
+    )
+
+
+def _snapshot_output_tree(workdir: Path, rokb: Path) -> dict[Path, tuple[int, int]]:
+    snap: dict[Path, tuple[int, int]] = {}
+    rokb_res = rokb.resolve()
+    for dname in CAPTURE_WATCH_DIRS:
+        d = (workdir / dname).resolve()
+        if not d.is_dir() or d == rokb_res or rokb_res in d.parents:
+            continue
+        for p in d.rglob("*"):
+            if p.is_file() and not p.name.startswith(".") and "__pycache__" not in p.parts:
+                st = p.stat()
+                snap[p.resolve()] = (st.st_mtime_ns, st.st_size)
+    return snap
+
+
+def capture_command_run(
+    rokb: Path | None,
+    *,
+    experiment_id: str,
+    command_argv: list[str],
+    method_id: str | None = None,
+    input_specs: list[str] | None = None,
+    output_specs: list[str] | None = None,
+    run_id: str | None = None,
+    run_name: str | None = None,
+    provenance_mode: str = "deterministic",
+    explicit_run_root: str | None = None,
+    manifest_path: str | None = None,
+) -> dict:
+    """Execute `<command_argv>`, hash script + inputs + outputs, and emit/update
+    canonical `derivative` and `run-record` sidecars without manual YAML authoring.
+    """
+    from glimmer.tools.sync import _project_root_for, _utc_now_iso, _write_md_sidecar, compute_body_hash, sync_rokb
+    from glimmer.tools.validate import iter_sidecar_paths
+
+    if not command_argv:
+        raise ValueError("missing command after `--` (usage: glimmer run [rokb] --experiment <id> -- <command...>)")
+    if provenance_mode not in ("deterministic", "stochastic", "agent-inferred"):
+        raise ValueError(f"invalid provenance-mode: {provenance_mode}")
+
+    cwd = Path.cwd()
+    rokb_dir = Path(rokb).resolve() if rokb else _autodetect_rokb(cwd).resolve()
+    if not (rokb_dir / "_glimmer-index.json").is_file():
+        raise FileNotFoundError(f"No _glimmer-index.json found in {rokb_dir}")
+    workdir = Path(explicit_run_root).resolve() if explicit_run_root else _project_root_for(rokb_dir)
+
+    # Index all current sidecars on disk
+    by_id: dict[str, tuple[Path, dict, str]] = {}
+    by_rel_path: dict[str, str] = {}
+    program_id: str | None = None
+    for p in iter_sidecar_paths(rokb_dir):
+        fm, body = read_sidecar(p)
+        nid = fm.get("id")
+        if not nid:
+            continue
+        by_id[nid] = (p, fm, body)
+        if fm.get("type") == "program" and program_id is None:
+            program_id = nid
+        for pkey in ("output-path", "datalad-relative-path"):
+            if isinstance(fm.get(pkey), str) and fm[pkey].strip():
+                by_rel_path[Path(fm[pkey].strip()).as_posix()] = nid
+
+    if experiment_id not in by_id or by_id[experiment_id][1].get("type") != "experiment":
+        known_exps = sorted(k for k, v in by_id.items() if v[1].get("type") == "experiment")
+        hint = f" Known experiments: {', '.join(known_exps[:8])}" if known_exps else ""
+        raise KeyError(f"Experiment `{experiment_id}` not found in {rokb_dir}.{hint}")
+
+    exp_path, exp_fm, exp_body = by_id[experiment_id]
+    now_iso = _utc_now_iso()
+
+    # Detect workflow script in command_argv
+    script_path: Path | None = None
+    script_rel: str | None = None
+    script_sha_hex: str | None = None
+    for tok in command_argv:
+        if tok.startswith("-"):
+            continue
+        cand = (workdir / tok).resolve() if not Path(tok).is_absolute() else Path(tok).resolve()
+        if cand.is_file() and cand.suffix.lower() in {".py", ".r", ".sh", ".jl", ".m", ".pl"}:
+            script_path = cand
+            try:
+                script_rel = cand.relative_to(workdir).as_posix()
+            except ValueError:
+                script_rel = str(cand)
+            script_sha_hex = sha256_file(cand).split(":", 1)[1]
+            break
+
+    # Resolve or auto-scaffold method node
+    resolved_method_id = method_id
+    if not resolved_method_id:
+        for e in (exp_fm.get("edges") or []):
+            if isinstance(e, dict) and e.get("type") in ("analyzed-by", "depends-on-method") and e.get("target") in by_id:
+                if by_id[e["target"]][1].get("type") == "method":
+                    resolved_method_id = e["target"]
+                    break
+    if not resolved_method_id:
+        base_slug = _slug(Path(script_rel).stem if script_rel else experiment_id.replace("experiment-", "").replace("exp-", ""))
+        resolved_method_id = f"method-{base_slug}"
+
+    if resolved_method_id not in by_id:
+        m_dir = rokb_dir / "methods"
+        m_dir.mkdir(parents=True, exist_ok=True)
+        m_path = m_dir / f"{resolved_method_id}.md"
+        tool_name = Path(command_argv[0]).name
+        py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+        m_body = f"\n# {resolved_method_id}\n\nAuto-registered execution method for `{shlex.join(command_argv)}`.\n"
+        m_fm: dict = {
+            "id": resolved_method_id,
+            "type": "method",
+            "name": f"Method: {Path(script_rel).stem if script_rel else resolved_method_id}",
+            "created": now_iso,
+            "modified": now_iso,
+            "tool": tool_name,
+            "version": py_ver if "python" in tool_name.lower() else "1.0",
+            "edges": [{"type": "in-program", "target": program_id}] if program_id else [],
+        }
+        if script_sha_hex:
+            m_fm["workflow-definition-sha"] = script_sha_hex
+        m_fm["provenance-hash"] = compute_body_hash(m_body)
+        _write_md_sidecar(m_path, m_fm, m_body)
+        by_id[resolved_method_id] = (m_path, m_fm, m_body)
+
+    # Identify candidate CLI output flags (-o / --out / --output) so we don't mistake them for inputs
+    cli_out_candidates: list[Path] = []
+    for idx_tok, tok in enumerate(command_argv):
+        if tok in ("-o", "--out", "--output", "--out-json", "--out-file") and idx_tok + 1 < len(command_argv):
+            p_out = (workdir / command_argv[idx_tok + 1]).resolve()
+            cli_out_candidates.append(p_out)
+        elif tok.startswith(("--out=", "--output=")):
+            val = tok.split("=", 1)[1]
+            if val:
+                cli_out_candidates.append((workdir / val).resolve())
+    explicit_out_paths = [(workdir / spec).resolve() for spec in (output_specs or [])]
+    all_declared_outs = {p.resolve() for p in (explicit_out_paths + cli_out_candidates)}
+
+    # Resolve inputs (explicit --input, else CLI file args, else experiment realized-by datasets, else script/experiment manifest)
+    input_pins: list[dict] = []
+    seen_input_nodes: set[str] = set()
+
+    def _register_file_input(fpath: Path, explicit_node: str | None = None) -> None:
+        fpath_res = fpath.resolve()
+        try:
+            rel = fpath_res.relative_to(workdir).as_posix()
+        except ValueError:
+            rel = str(fpath_res)
+        nid = explicit_node or by_rel_path.get(rel)
+        if not nid:
+            nid = f"dataset-{_slug(fpath_res.stem)}"
+            if nid in by_id and by_id[nid][1].get("type") not in ("dataset", "derivative"):
+                nid = f"dataset-{_slug(rel)}"
+            if nid not in by_id:
+                d_dir = rokb_dir / "datasets"
+                d_dir.mkdir(parents=True, exist_ok=True)
+                d_path = d_dir / f"{nid}.md"
+                d_body = f"\n# {fpath_res.name}\n\nPinned input dataset at `{rel}`.\n"
+                d_fm = {
+                    "id": nid,
+                    "type": "dataset",
+                    "name": fpath_res.name,
+                    "created": now_iso,
+                    "modified": now_iso,
+                    "datalad-relative-path": rel,
+                    "edges": (
+                        ([{"type": "in-program", "target": program_id}] if program_id else [])
+                        + [{"type": "produced-by", "target": resolved_method_id}]
+                    ),
+                    "provenance-hash": compute_body_hash(d_body),
+                }
+                _write_md_sidecar(d_path, d_fm, d_body)
+                by_id[nid] = (d_path, d_fm, d_body)
+                by_rel_path[rel] = nid
+        if nid not in seen_input_nodes:
+            seen_input_nodes.add(nid)
+            input_pins.append({
+                "node": nid,
+                "path": rel,
+                "sha256": sha256_file(fpath_res),
+            })
+
+    for spec in (input_specs or []):
+        if "=" in spec and spec.split("=", 1)[0] in by_id:
+            nid_part, path_part = spec.split("=", 1)
+            fp = (workdir / path_part).resolve()
+            if not fp.is_file():
+                raise FileNotFoundError(f"Input file not found: {path_part}")
+            _register_file_input(fp, explicit_node=nid_part)
+        elif spec in by_id:
+            n_path, n_fm, _ = by_id[spec]
+            rel_hint = n_fm.get("output-path") or n_fm.get("datalad-relative-path")
+            fp = (workdir / rel_hint).resolve() if rel_hint and (workdir / rel_hint).is_file() else n_path.resolve()
+            _register_file_input(fp, explicit_node=spec)
+        else:
+            fp = (workdir / spec).resolve()
+            if not fp.is_file():
+                raise FileNotFoundError(f"Input `{spec}` is neither an indexed node ID nor an existing file under {workdir}")
+            _register_file_input(fp)
+
+    if not input_pins:
+        # Check non-script file arguments on disk
+        for tok in command_argv[1:]:
+            if tok.startswith("-"):
+                continue
+            cand = (workdir / tok).resolve()
+            if cand == script_path or cand in all_declared_outs:
+                continue
+            if cand.is_file():
+                _register_file_input(cand)
+
+    if not input_pins:
+        # Check experiment realized-by / uses-dataset edges
+        for e in (exp_fm.get("edges") or []):
+            if isinstance(e, dict) and e.get("type") in ("realized-by", "uses-dataset") and e.get("target") in by_id:
+                target_id = e["target"]
+                t_path, t_fm, _ = by_id[target_id]
+                rel_hint = t_fm.get("output-path") or t_fm.get("datalad-relative-path")
+                fp = (workdir / rel_hint).resolve() if rel_hint and (workdir / rel_hint).is_file() else t_path.resolve()
+                _register_file_input(fp, explicit_node=target_id)
+
+    if not input_pins:
+        # Self-contained simulation / synthetic script: pin script or experiment spec as a deterministic seed dataset
+        seed_file = script_path if script_path is not None else exp_path
+        seed_id = f"dataset-{_slug(experiment_id.replace('experiment-', '').replace('exp-', ''))}-spec"
+        _register_file_input(seed_file, explicit_node=seed_id if seed_id in by_id else None)
+
+    # Snapshot watched output directories and declared outputs before running
+    before_tree = _snapshot_output_tree(workdir, rokb_dir)
+    before_declared = {
+        p: (p.stat().st_mtime_ns, p.stat().st_size) if p.is_file() else None
+        for p in all_declared_outs
+    }
+
+    proc = subprocess.run(command_argv, cwd=workdir, capture_output=True, text=True)
+    if proc.stdout:
+        sys.stdout.write(proc.stdout)
+    if proc.stderr:
+        sys.stderr.write(proc.stderr)
+    if proc.returncode != 0:
+        raise RuntimeError(f"Command failed with exit code {proc.returncode}: {shlex.join(command_argv)}")
+
+    # Detect produced or refreshed output files
+    produced_files: list[Path] = []
+    seen_out_files: set[Path] = set()
+    for p in explicit_out_paths:
+        if not p.is_file():
+            raise FileNotFoundError(f"Declared --output file was not created: {p}")
+        if p not in seen_out_files:
+            seen_out_files.add(p)
+            produced_files.append(p)
+
+    for p in cli_out_candidates:
+        if p.is_file() and p not in seen_out_files:
+            old_sig = before_declared.get(p)
+            st = p.stat()
+            if old_sig is None or (st.st_mtime_ns, st.st_size) != old_sig:
+                seen_out_files.add(p)
+                produced_files.append(p)
+
+    after_tree = _snapshot_output_tree(workdir, rokb_dir)
+    for p, sig in sorted(after_tree.items()):
+        if p in seen_out_files:
+            continue
+        if p not in before_tree or before_tree[p] != sig:
+            seen_out_files.add(p)
+            produced_files.append(p)
+
+    input_resolved_set = {(workdir / pin["path"]).resolve() for pin in input_pins if pin.get("path")}
+    produced_files = [p for p in produced_files if p.resolve() not in input_resolved_set]
+
+    if not produced_files:
+        raise ValueError(
+            "Command exited 0, but no new or modified output files were detected. "
+            "Write outputs under analysis/ or out/, or pass --output <path> explicitly."
+        )
+
+    # Create or update derivative nodes in place
+    output_pins: list[dict] = []
+    outputs_checked: list[dict] = []
+    deriv_dir = rokb_dir / "derivatives"
+    deriv_dir.mkdir(parents=True, exist_ok=True)
+    default_tier = "normalized-content" if provenance_mode == "deterministic" else "numeric-tolerance"
+
+    for out_p in produced_files:
+        try:
+            rel_out = out_p.resolve().relative_to(workdir).as_posix()
+        except ValueError:
+            rel_out = str(out_p.resolve())
+        raw_h = sha256_file(out_p)
+        tier = "normalized-content" if (provenance_mode == "deterministic" and out_p.suffix.lower() == ".json") else (
+            "byte-identical" if provenance_mode == "deterministic" else default_tier
+        )
+        expected_h, norm_label = normalized_hash(out_p) if tier == "normalized-content" else (raw_h, "none")
+
+        deriv_id = by_rel_path.get(rel_out)
+        if deriv_id and by_id[deriv_id][1].get("type") == "derivative":
+            d_path, d_fm, d_body = by_id[deriv_id]
+            d_fm["modified"] = now_iso
+            d_fm["status"] = "active"
+            d_fm["provenance-mode"] = provenance_mode
+            d_fm["output-path"] = rel_out
+            d_fm["output-hash"] = raw_h
+            d_fm["produced-by"] = resolved_method_id
+            d_fm["experiment"] = experiment_id
+            d_fm["provenance-hash"] = compute_body_hash(d_body)
+            _write_md_sidecar(d_path, d_fm, d_body)
+        else:
+            deriv_id = f"derivative-{_slug(out_p.stem)}"
+            if deriv_id in by_id and by_id[deriv_id][1].get("output-path") != rel_out:
+                deriv_id = f"derivative-{_slug(rel_out)}"
+            d_path = deriv_dir / f"{deriv_id}.md"
+            d_body = f"\n# {out_p.name}\n\nOutput artifact at `{rel_out}` produced by `{resolved_method_id}`.\n"
+            d_fm = {
+                "id": deriv_id,
+                "type": "derivative",
+                "name": out_p.name,
+                "created": now_iso,
+                "modified": now_iso,
+                "status": "active",
+                "provenance-mode": provenance_mode,
+                "output-path": rel_out,
+                "output-format": out_p.suffix.lstrip(".").lower() or "binary",
+                "output-hash": raw_h,
+                "produced-by": resolved_method_id,
+                "experiment": experiment_id,
+                "edges": [{"type": "in-program", "target": program_id}] if program_id else [],
+                "provenance-hash": compute_body_hash(d_body),
+            }
+            _write_md_sidecar(d_path, d_fm, d_body)
+            by_id[deriv_id] = (d_path, d_fm, d_body)
+            by_rel_path[rel_out] = deriv_id
+
+        output_pins.append({
+            "node": deriv_id,
+            "output-path": rel_out,
+            "tier": tier,
+            "expected-hash": expected_h,
+        })
+        outputs_checked.append({
+            "node": deriv_id,
+            "output-path": rel_out,
+            "produced-hash": expected_h,
+            "raw-hash": raw_h,
+            "normalization": norm_label,
+            "tier": tier,
+        })
+
+    # Create or update run-record node in place (with append-only `attempts` receipt)
+    exp_short = _slug(experiment_id.replace("experiment-", "").replace("exp-", ""))
+    artifact_short = _slug(Path(script_rel).stem if script_rel else produced_files[0].stem)
+    resolved_run_id = run_id or f"run-{exp_short}-{artifact_short}"
+    rr_dir = rokb_dir / "run-records"
+    rr_dir.mkdir(parents=True, exist_ok=True)
+
+    cmd_str = shlex.join(command_argv)
+    verdict_obj = {
+        "verdict": "executed",
+        "tier": "execute",
+        "runner-version": RUNNER_VERSION,
+        "environment": {
+            "container-digest": None,
+            "resolved-via": "glimmer run capture wrapper (host subprocess)",
+            "pinned": False,
+            "standards-bypassed": False,
+        },
+        "outputs-checked": outputs_checked,
+        "numeric-checks": [],
+        "structural-checks": [],
+        "exit-code": 0,
+        "notes": "",
+    }
+
+    if resolved_run_id in by_id and by_id[resolved_run_id][1].get("type") == "run-record":
+        rr_path, rr_fm, rr_body = by_id[resolved_run_id]
+        prior_attempts = list(rr_fm.get("attempts") or []) if isinstance(rr_fm.get("attempts"), list) else []
+    else:
+        rr_path = rr_dir / f"{resolved_run_id}.md"
+        rr_fm = {
+            "id": resolved_run_id,
+            "type": "run-record",
+            "name": run_name or f"Run {artifact_short} for {experiment_id}",
+            "created": now_iso,
+            "edges": [{"type": "in-program", "target": program_id}] if program_id else [],
+        }
+        rr_body = (
+            f"\n# {rr_fm['name']}\n\n"
+            f"- **Experiment:** `[[{experiment_id}]]`\n"
+            f"- **Method:** `[[{resolved_method_id}]]`\n"
+            f"- **Command:** `{cmd_str}`\n"
+        )
+        prior_attempts = []
+
+    prior_attempts.append({
+        "attempt-id": f"attempt-{len(prior_attempts) + 1:03d}",
+        "timestamp": now_iso,
+        "mode": "run",
+        "verdict": "executed",
+        "tier": "execute",
+        "runner-version": RUNNER_VERSION,
+        "exit-code": 0,
+        "outputs-checked": outputs_checked,
+    })
+
+    rr_fm["modified"] = now_iso
+    rr_fm["run-at"] = now_iso
+    rr_fm["method"] = resolved_method_id
+    rr_fm["experiment"] = experiment_id
+    rr_fm["command"] = cmd_str
+    if script_rel:
+        rr_fm["workflow-script"] = script_rel
+    if script_sha_hex:
+        rr_fm["workflow-definition-sha"] = script_sha_hex
+    rr_fm["provenance-mode"] = provenance_mode
+    rr_fm["status"] = "executed"
+    rr_fm["inputs"] = input_pins
+    rr_fm["outputs"] = output_pins
+    rr_fm["replay-verdict"] = verdict_obj
+    rr_fm["attempts"] = prior_attempts
+    rr_fm["provenance-hash"] = compute_body_hash(rr_body)
+    _write_md_sidecar(rr_path, rr_fm, rr_body)
+
+    # Advance canonical experiment node status in place (never minting duplicate v2 experiments)
+    if exp_fm.get("status") in ("planned", "active"):
+        exp_fm["status"] = "executed"
+        exp_fm["modified"] = now_iso
+        exp_fm["provenance-hash"] = compute_body_hash(exp_body)
+        _write_md_sidecar(exp_path, exp_fm, exp_body)
+
+    sync_res = sync_rokb(rokb_dir, check=False)
+
+    if manifest_path:
+        v_obj = RunVerdict(
+            node=resolved_run_id,
+            mode="run",
+            status="executed",
+            provenance_mode=provenance_mode,
+            tier="execute",
+            verdict="executed",
+            environment=verdict_obj["environment"],
+            inputs=input_pins,
+            outputs=outputs_checked,
+            command=cmd_str,
+            exit_code=0,
+        )
+        write_manifest([v_obj], manifest_path)
+
+    return {
+        "rokb": str(rokb_dir),
+        "run-record": resolved_run_id,
+        "experiment": experiment_id,
+        "method": resolved_method_id,
+        "inputs": input_pins,
+        "outputs": output_pins,
+        "attempts": len(prior_attempts),
+        "sync-errors": sync_res["errors"],
+        "sync-warnings": sync_res["warnings"],
+    }
+
+
+def _main_capture(raw_argv: list[str]) -> int:
+    if "--" in raw_argv:
+        split_idx = raw_argv.index("--")
+        flag_argv = raw_argv[:split_idx]
+        cmd_argv = raw_argv[split_idx + 1:]
+    else:
+        flag_argv = raw_argv
+        cmd_argv = []
+
+    ap = argparse.ArgumentParser(
+        prog="glimmer run",
+        description="Zero-YAML execution wrapper: run a command, compute SHA-256 pins, and emit/update run-record + derivative nodes.",
+    )
+    ap.add_argument("rokb", nargs="?", default=None, help="optional path to RO-KB (auto-detected if omitted)")
+    ap.add_argument("--experiment", "-e", required=True, help="canonical experiment node ID")
+    ap.add_argument("--method", "-m", default=None, help="method node ID (auto-detected or scaffolded if omitted)")
+    ap.add_argument("--input", "-i", action="append", dest="inputs", help="input node ID, path, or node=path (repeatable)")
+    ap.add_argument("--output", "-o", action="append", dest="outputs", help="output file path (repeatable; auto-detected under analysis/ or out/ if omitted)")
+    ap.add_argument("--id", dest="run_id", default=None, help="explicit run-record node ID")
+    ap.add_argument("--name", dest="run_name", default=None, help="human-readable run title")
+    ap.add_argument("--provenance-mode", choices=["deterministic", "stochastic", "agent-inferred"], default="deterministic")
+    ap.add_argument("--run-root", default=None, help="explicit project working directory")
+    ap.add_argument("--manifest", default=None, help="optional provenance manifest JSON output path")
+    ap.add_argument("--json", action="store_true", dest="as_json", help="emit JSON receipt")
+    args = ap.parse_args(flag_argv)
+
+    try:
+        res = capture_command_run(
+            Path(args.rokb) if args.rokb else None,
+            experiment_id=args.experiment,
+            command_argv=cmd_argv,
+            method_id=args.method,
+            input_specs=args.inputs,
+            output_specs=args.outputs,
+            run_id=args.run_id,
+            run_name=args.run_name,
+            provenance_mode=args.provenance_mode,
+            explicit_run_root=args.run_root,
+            manifest_path=args.manifest,
+        )
+    except (ValueError, KeyError, FileNotFoundError, RuntimeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    if args.as_json:
+        print(json.dumps(res, indent=2))
+    else:
+        print(f"  ▶ {res['run-record']}: executed (attempt #{res['attempts']})")
+        print(f"    experiment: {res['experiment']} | method: {res['method']}")
+        for o in res["outputs"]:
+            print(f"    output:     {o['node']} -> {o['output-path']} ({o['expected-hash'][:19]}...)")
+        print(f"    sync:       {len(res['sync-errors'])} error(s), {len(res['sync-warnings'])} warning(s)")
+    return 1 if res["sync-errors"] else 0
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # CLI
 # ─────────────────────────────────────────────────────────────────────────────
-def main():
+def main(argv=None):
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if any(tok in ("--experiment", "-e") or tok.startswith("--experiment=") for tok in raw_argv):
+        sys.exit(_main_capture(raw_argv))
+
     ap = argparse.ArgumentParser(description="Run / reproduce Glimmer run-record nodes.")
     ap.add_argument("rokb", help="path to a Glimmer RO-KB directory")
     ap.add_argument("node_id", help="run-record id, or 'all'")
@@ -733,7 +1292,7 @@ def main():
     ap.add_argument("--no-container", action="store_true", help="run on the host instead of the pinned container")
     ap.add_argument("--no-gate", action="store_true", help="skip the standards gate (flagged dirty)")
     ap.add_argument("--run-root", help="explicit working directory (default: parent of rokb/, otherwise index directory)")
-    args = ap.parse_args()
+    args = ap.parse_args(raw_argv)
 
     rokb = Path(args.rokb)
     try:

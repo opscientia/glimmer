@@ -1,4 +1,4 @@
-# Glimmer Schema v0.7.0 — Front-Matter Field Definitions
+# Glimmer Schema v0.8.0 - Front-Matter Field Definitions
 #
 # This file is the machine-readable contract for what fields each entity type
 # must, may, and may not have in its sidecar front-matter. Validators consume
@@ -54,7 +54,7 @@
 # can certify equivalence by output-match. `standard` gains an optional `validator`
 # hint so the runner's pre-run standards gate knows how to check conformance.
 
-schema-version: "0.7.0"
+schema-version: "0.8.0"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # domain profiles — this core schema defines only DOMAIN-NEUTRAL node types.
@@ -162,9 +162,10 @@ method:
     - composes           # → method (sub-methods for workflows)
     - upstream-of        # → method (pipeline DAG: produces input for)
     - downstream-of      # → method (pipeline DAG: consumes output of)
-    - implements         # → method/cross-project (the canonical pattern this realizes)
-    - equivalent-to      # → method (same outputs within tolerance; runner-certified)
-    - refines            # → method (a tuned / modified / fine-tuned variant of)
+    - implements         # -> method/cross-project (the canonical pattern this realizes)
+    - equivalent-to      # -> method (same outputs within tolerance; runner-certified)
+    - refines            # -> method (a tuned / modified / fine-tuned variant of)
+    - superseded-by      # -> method (newer revision that supersedes this method)
   body-required: true
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -175,6 +176,9 @@ derivative:
   required:
     provenance-mode:   <enum:{deterministic,agent-inferred,stochastic}>
   optional:
+    status:            <enum:{active,superseded,done,archived}>
+    superseded-by:     string                   # replacement derivative id (auto-compiled to superseded-by edge)
+    experiment:        string                   # experiment id (auto-compiled to supports-experiment edge)
     output-path:       string                   # relative path on disk
     output-format:     string                   # e.g., "nifti", "gifti", "csv"
     output-hash:       sha256                   # hash of the output file(s) — load-bearing for verification
@@ -184,11 +188,13 @@ derivative:
     datalad-commit-sha: string
     datalad-annex-key: string
   edges-allowed:
-    - produced-by       # → method
-    - derives-from      # → dataset or derivative
-    - cited-in          # → publication
-    - supports-finding  # → finding
-    - regenerated-by    # → run-record (the replayable activity that produced this; optional inverse of `regenerates`)
+    - produced-by         # -> method
+    - derives-from        # -> dataset or derivative
+    - cited-in            # -> publication
+    - supports-finding    # -> finding
+    - supports-experiment # -> experiment
+    - regenerated-by      # -> run-record (the replayable activity that produced this; optional inverse of `regenerates`)
+    - superseded-by       # -> derivative (replacement artifact when status=superseded)
   body-required: false
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -221,9 +227,10 @@ finding:
     - challenges          # → finding, publication, reference, or concept
     - contradicts         # → finding, publication, reference, or concept
     - supports            # → finding, publication, reference, or concept
-    - overlaps-with       # → finding, publication, reference, or concept
-    - extends             # → finding, publication, reference, or concept
-    - superseded-by       # → finding
+    - overlaps-with       # -> finding, publication, reference, or concept
+    - extends             # -> finding, publication, reference, or concept
+    - supports-experiment # -> experiment
+    - superseded-by       # -> finding
   body-required: false
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -235,6 +242,7 @@ finding:
 experiment:
   inherits: _common
   optional:
+    status:            <enum:{planned,active,executed}>  # update canonical experiments in place; never superseded
     # task-name is the imaging/task-paradigm sense; OPTIONAL because the
     # research-program layer also uses `experiment` for hypothesis-level study
     # designs that have no single task file.
@@ -489,12 +497,13 @@ program:
 #
 # input-pin  (each element of `inputs`):
 #   {node: <dataset|derivative id>,            # the node consumed (mirror with a `consumes` edge)
-#    datalad-annex-key: <key> | datalad-commit-sha: <sha>,   # the content pin; OMIT while status=planned (spec'd input)
+#    sha256: <hex|sha256:hex> | datalad-annex-key: <key> | datalad-commit-sha: <sha>, # content pin; OMIT while status=planned
+#    path: <relative path>,                    # optional explicit path on disk
 #    conforms-to: <standard id>,               # optional: input must pass this standard's gate
 #    role: <string>}                           # e.g. input-signal, mask
 # output-pin (each element of `outputs`):
 #   {node: <derivative id>,                    # MUST resolve to a derivative node (mirror with a `regenerates` edge)
-#    expected-hash: "sha256:…",                # the recorded output-hash this run reproduces
+#    expected-hash: "sha256:...",              # the recorded output-hash this run reproduces
 #    output-path: <relative path>,
 #    tier: byte-identical|normalized-content|numeric-tolerance|structural}   # optional per-output override of the mode default
 # ─────────────────────────────────────────────────────────────────────────────
@@ -508,9 +517,11 @@ run-record:
     inputs:            [list-of-input-pins]      # see header; pins required unless status=planned
     outputs:           [list-of-output-pins]     # see header; bind derivative node-ids + expected hash
   optional:
+    experiment:        string                   # experiment node-id (auto-compiled to supports-experiment edge)
     container-image:   string                   # registered DataLad container name
     container-digest:  string                   # raw SHA-256 of registered local image file; runner checks bytes
-    workflow-definition-sha: string
+    workflow-script:   string                   # relative script entrypoint path, if applicable
+    workflow-definition-sha: string             # SHA-256 of the workflow script
     parameters:        map
     parameters-hash:   sha256
     reproduction-tolerance:  map                 # numeric tier: {default:{rel,abs}, quantities:{<name>:{rel,abs}}}
@@ -524,16 +535,19 @@ run-record:
     datalad-commit-sha:    string
     datalad-annex-key:     string
     validation-gate:   map                        # WRITTEN BY THE RUNNER: per-input {pinned, standard, valid, validator}
-    replay-verdict:    map                        # WRITTEN BY THE RUNNER: {verdict, tier, outputs-checked, numeric-checks, …}
+    replay-verdict:    map                        # WRITTEN BY THE RUNNER: {verdict, tier, outputs-checked, numeric-checks, ...}
+    attempts:          [list-of-maps]             # DATED EXECUTION/REPLAY RECEIPTS (v0.8): append-only history preserving immutable run definition
   edges-allowed:
-    - reruns             # → method (the method this run executes)
-    - consumes           # → dataset or derivative (a pinned input)
-    - regenerates        # → derivative (an output this run produces)
-    - emits              # → finding (an interpretation this run produced)
-    - tests-hypothesis   # → concept (the hypothesis this run tests — loop linkage)
-    - addresses-concept  # → concept (the question this run addresses — loop linkage)
-    - requires-standard  # → standard (inputs/outputs must conform; gated at runtime)
-    - validates-against  # → publication (this run reproduces a published number)
+    - reruns              # -> method (the method this run executes)
+    - consumes            # -> dataset or derivative (a pinned input)
+    - regenerates         # -> derivative (an output this run produces)
+    - emits               # -> finding (an interpretation this run produced)
+    - supports-experiment # -> experiment (the experiment this run executes/supports)
+    - tests-hypothesis    # -> concept (the hypothesis this run tests)
+    - addresses-concept   # -> concept (the question this run addresses)
+    - requires-standard   # -> standard (inputs/outputs must conform; gated at runtime)
+    - validates-against   # -> publication (this run reproduces a published number)
+    - superseded-by       # -> run-record (replacement run when status=superseded)
   body-required: true
 
 # ─────────────────────────────────────────────────────────────────────────────

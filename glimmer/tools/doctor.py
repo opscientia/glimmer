@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""Epistemic and cryptographic integrity audit (`glimmer doctor`).
+
+Promotes the 7 production graph-integrity invariants into the core CLI:
+  1. Schema validity & index freshness (0 schema errors, 0 body-hash mismatches, fresh _glimmer-index.json).
+  2. Zero broken internal edges in `_glimmer-index.json`.
+  3. Zero 0-degree orphan nodes across core research types (when node-count > 1).
+  4. Every `finding` has >= 1 indexed `based-on` edge in `_glimmer-index.json`.
+  5. Strict lifecycle discipline (canonical `experiment` nodes never `superseded`; `superseded` derivatives name `superseded-by`).
+  6. Live SHA-256 verification of `executed` `run-record` scripts, inputs, and outputs on disk (+ unpinned `analysis/**/*.json` coverage in `--strict`).
+  7. Participant PII leak guard (`sub-<ID>` regex across RO-KB sidecars and tracked analysis JSONs).
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+import hashlib
+import json
+from pathlib import Path
+import re
+import shlex
+import sys
+from typing import Any, Optional
+
+from glimmer.tools.sync import (
+    _hashes_match,
+    _project_root_for,
+    build_enriched_index,
+    compute_body_hash,
+)
+from glimmer.tools.validate import (
+    OUT_OF_GRAPH_EDGES,
+    iter_sidecar_paths,
+    load_schema,
+    read_sidecar,
+    validate,
+)
+
+CORE_RESEARCH_TYPES = {
+    "finding",
+    "experiment",
+    "concept",
+    "derivative",
+    "dataset",
+    "method",
+    "instrument",
+    "resource",
+    "run-record",
+    "standard",
+    "program",
+}
+
+DEFAULT_PII_REGEX = r"\bsub-(?:[0-9]{4,}|[A-Za-z][0-9]{3,})\b"
+
+
+def _sha256_hex(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _clean_hex(val: Any) -> str:
+    s = str(val or "").strip().lower()
+    if s.startswith("sha256:"):
+        s = s[len("sha256:"):]
+    return s
+
+
+def run_doctor(
+    rokb: Path,
+    *,
+    strict: bool = False,
+    project_root: Optional[Path] = None,
+    pii_regex: Optional[str] = DEFAULT_PII_REGEX,
+    check_analysis_coverage: Optional[bool] = None,
+) -> dict[str, Any]:
+    rokb = Path(rokb).resolve()
+    proj_root = Path(project_root).resolve() if project_root else _project_root_for(rokb)
+    index_path = rokb / "_glimmer-index.json"
+
+    violations: list[str] = []
+    advisories: list[str] = []
+    invariant_status: dict[str, bool] = {
+        "1-schema-and-index-sync": True,
+        "2-zero-broken-edges": True,
+        "3-zero-orphans": True,
+        "4-grounded-findings": True,
+        "5-lifecycle-discipline": True,
+        "6-live-sha256-and-coverage": True,
+        "7-pii-firewall": True,
+    }
+
+    if not index_path.is_file():
+        violations.append(f"[INDEX MISSING] {index_path} does not exist (run `glimmer sync`)")
+        for k in invariant_status:
+            invariant_status[k] = False
+        return {
+            "rokb": str(rokb),
+            "project-root": str(proj_root),
+            "passed": False,
+            "invariants-passed": 0,
+            "invariants-total": 7,
+            "invariants": invariant_status,
+            "node-count": 0,
+            "edge-count": 0,
+            "sha256-verified": 0,
+            "violations": violations,
+            "advisories": advisories,
+        }
+
+    schema = load_schema()
+    val_errors, val_warnings = validate(rokb, schema, strict=strict)
+    for err in val_errors:
+        violations.append(f"[SCHEMA] {err}")
+        invariant_status["1-schema-and-index-sync"] = False
+    for warn in val_warnings:
+        if strict:
+            violations.append(f"[STRICT WARNING] {warn}")
+            invariant_status["1-schema-and-index-sync"] = False
+        else:
+            advisories.append(warn)
+
+    existing_index = json.loads(index_path.read_text(encoding="utf-8"))
+    expected_index = build_enriched_index(rokb, existing_index, generated_at="CHECK")
+    if (
+        existing_index.get("nodes") != expected_index["nodes"]
+        or existing_index.get("node-count") != expected_index["node-count"]
+    ):
+        violations.append("[STALE INDEX] _glimmer-index.json is out of sync with sidecars on disk (run `glimmer sync`)")
+        invariant_status["1-schema-and-index-sync"] = False
+
+    sidecars: dict[str, tuple[Path, dict, str]] = {}
+    for p in iter_sidecar_paths(rokb):
+        try:
+            fm, body = read_sidecar(p)
+        except ValueError as exc:
+            violations.append(f"[PARSE] {exc}")
+            invariant_status["1-schema-and-index-sync"] = False
+            continue
+        nid = fm.get("id")
+        if nid:
+            sidecars[str(nid)] = (p, fm, body)
+        if p.suffix == ".md":
+            actual_body_h = compute_body_hash(body)
+            if not _hashes_match(fm.get("provenance-hash"), actual_body_h):
+                violations.append(f"[BODY HASH DRIFT] {p.relative_to(rokb).as_posix()} ({nid}) provenance-hash is stale")
+                invariant_status["1-schema-and-index-sync"] = False
+
+    nodes = existing_index.get("nodes") or []
+    id_map = {n["id"]: n for n in nodes if isinstance(n, dict) and n.get("id")}
+
+    # Invariant 2: Zero broken internal edges
+    out_deg: dict[str, int] = defaultdict(int)
+    in_deg: dict[str, int] = defaultdict(int)
+    finding_based_on: dict[str, int] = defaultdict(int)
+    total_edges = 0
+
+    for n in nodes:
+        if not isinstance(n, dict) or not n.get("id"):
+            continue
+        u = n["id"]
+        for e in (n.get("edges") or []):
+            if not isinstance(e, dict):
+                continue
+            v = str(e.get("target") or "")
+            et = str(e.get("type") or "")
+            if not v or not et:
+                continue
+            total_edges += 1
+            out_deg[u] += 1
+            if v in id_map:
+                in_deg[v] += 1
+            elif et not in OUT_OF_GRAPH_EDGES and ":" not in v:
+                violations.append(f"[BROKEN EDGE] {u} --({et})--> {v} (target does not exist in index)")
+                invariant_status["2-zero-broken-edges"] = False
+            if n.get("type") == "finding" and et == "based-on" and v in id_map:
+                finding_based_on[u] += 1
+
+    # Invariant 3: Zero 0-degree orphans across core research types (when graph has > 1 node)
+    if len(nodes) > 1:
+        for n in nodes:
+            if not isinstance(n, dict) or not n.get("id"):
+                continue
+            nid = n["id"]
+            ntype = str(n.get("type") or "")
+            if ntype in CORE_RESEARCH_TYPES and (out_deg[nid] + in_deg[nid]) == 0:
+                violations.append(f"[ORPHAN 0-DEGREE] [{ntype}] {nid} has 0 inbound and 0 outbound indexed edges")
+                invariant_status["3-zero-orphans"] = False
+
+    # Invariant 4: Grounded findings
+    for n in nodes:
+        if isinstance(n, dict) and n.get("type") == "finding":
+            nid = n["id"]
+            if finding_based_on[nid] == 0:
+                violations.append(f"[UNGROUNDED FINDING] {nid} has no indexed `based-on` edge in _glimmer-index.json")
+                invariant_status["4-grounded-findings"] = False
+
+    # Invariant 5: Lifecycle discipline
+    for nid, (p, fm, _) in sorted(sidecars.items()):
+        ntype = fm.get("type")
+        st = fm.get("status")
+        if ntype == "experiment":
+            if st == "superseded":
+                violations.append(f"[SUPERSEDED EXPERIMENT] {nid}: update canonical experiments in place; only derivatives may be `superseded`")
+                invariant_status["5-lifecycle-discipline"] = False
+            elif strict and not st and not fm.get("design-status"):
+                violations.append(f"[MISSING STATUS] experiment {nid} has no `status`")
+                invariant_status["5-lifecycle-discipline"] = False
+        elif ntype == "derivative" and st == "superseded":
+            sup_edges = [
+                e.get("target")
+                for e in (fm.get("edges") or [])
+                if isinstance(e, dict) and e.get("type") == "superseded-by" and e.get("target") in id_map
+            ]
+            sup_field = fm.get("superseded-by")
+            if not sup_edges and not (isinstance(sup_field, str) and sup_field in id_map):
+                violations.append(f"[UNLINKED SUPERSEDED DERIVATIVE] {nid} has status=superseded without a valid `superseded-by` target")
+                invariant_status["5-lifecycle-discipline"] = False
+
+    # Invariant 6: Live SHA-256 verification of executed run-records & analysis JSON coverage
+    pinned_outputs: set[str] = set()
+    sha_checked = 0
+    executed_runs = 0
+    for nid, (p, fm, _) in sorted(sidecars.items()):
+        if fm.get("type") != "run-record" or fm.get("status") != "executed":
+            continue
+        executed_runs += 1
+        cmd = str(fm.get("command") or "")
+        wf_sha = _clean_hex(fm.get("workflow-definition-sha"))
+        if wf_sha and len(wf_sha) == 64:
+            script_candidates: list[Path] = []
+            if isinstance(fm.get("workflow-script"), str) and fm["workflow-script"].strip():
+                ws = fm["workflow-script"].strip()
+                if not ws.startswith("~"):
+                    script_candidates.append(proj_root / ws)
+            try:
+                toks = shlex.split(cmd)
+            except ValueError:
+                toks = cmd.split()
+            for tok in toks:
+                if tok.endswith((".py", ".R", ".sh")) and not Path(tok).is_absolute():
+                    script_candidates.append(proj_root / tok)
+            for cand in script_candidates:
+                if cand.is_file():
+                    act = _sha256_hex(cand)
+                    sha_checked += 1
+                    if act != wf_sha:
+                        violations.append(
+                            f"[SCRIPT SHA DRIFT] {nid}: {cand.relative_to(proj_root).as_posix()} expected={wf_sha[:12]} actual={act[:12]}"
+                        )
+                        invariant_status["6-live-sha256-and-coverage"] = False
+                    break
+
+        for inp in (fm.get("inputs") or []):
+            if not isinstance(inp, dict):
+                continue
+            in_sha = _clean_hex(inp.get("sha256"))
+            in_rel = inp.get("path")
+            if in_sha and len(in_sha) == 64 and isinstance(in_rel, str) and in_rel.strip():
+                in_fp = (proj_root / in_rel) if not Path(in_rel).is_absolute() else Path(in_rel)
+                if in_fp.is_file():
+                    act = _sha256_hex(in_fp)
+                    sha_checked += 1
+                    if act != in_sha:
+                        violations.append(
+                            f"[INPUT SHA DRIFT] {nid}: {in_rel} expected={in_sha[:12]} actual={act[:12]}"
+                        )
+                        invariant_status["6-live-sha256-and-coverage"] = False
+
+        for out_pin in (fm.get("outputs") or []):
+            if not isinstance(out_pin, dict):
+                continue
+            op = str(out_pin.get("output-path") or "").strip()
+            eh = _clean_hex(out_pin.get("expected-hash"))
+            tier = str(out_pin.get("tier") or "")
+            if not op:
+                violations.append(f"[UNPINNED RUN OUTPUT] {nid} has an output entry missing `output-path`")
+                invariant_status["6-live-sha256-and-coverage"] = False
+                continue
+            pinned_outputs.add(Path(op).as_posix())
+            fp = (proj_root / op) if not Path(op).is_absolute() else Path(op)
+            if fp.is_symlink() and not fp.exists():
+                # Unmaterialized git-annex symlink
+                advisories.append(f"{nid}: annex-offloaded output `{op}` not materialized locally")
+                continue
+            if not fp.is_file():
+                if strict:
+                    violations.append(f"[MISSING OUTPUT FILE] {nid}: `{op}` does not exist under {proj_root}")
+                    invariant_status["6-live-sha256-and-coverage"] = False
+                else:
+                    advisories.append(f"{nid}: declared output `{op}` not present on local disk")
+                continue
+            if eh and len(eh) == 64:
+                if tier == "normalized-content":
+                    from glimmer.tools.run import normalized_hash
+                    norm_h, _ = normalized_hash(fp)
+                    act = _clean_hex(norm_h)
+                else:
+                    act = _sha256_hex(fp)
+                sha_checked += 1
+                if act != eh:
+                    violations.append(
+                        f"[OUTPUT SHA DRIFT] {nid}: {op} expected={eh[:12]} actual={act[:12]}"
+                    )
+                    invariant_status["6-live-sha256-and-coverage"] = False
+
+    enforce_coverage = check_analysis_coverage if check_analysis_coverage is not None else (strict and executed_runs > 0)
+    analysis_dir = proj_root / "analysis"
+    if analysis_dir.is_dir() and analysis_dir.resolve() != rokb:
+        for jf in sorted(analysis_dir.rglob("*.json")):
+            if any(part.startswith(".") for part in jf.relative_to(proj_root).parts):
+                continue
+            rel = jf.relative_to(proj_root).as_posix()
+            if rel not in pinned_outputs:
+                if enforce_coverage:
+                    violations.append(f"[UNPINNED ANALYSIS JSON] {rel} is not pinned in any `run-record` outputs[]")
+                    invariant_status["6-live-sha256-and-coverage"] = False
+                else:
+                    advisories.append(f"unpinned analysis artifact: {rel}")
+
+    # Invariant 7: Participant PII firewall
+    if pii_regex:
+        pii_pat = re.compile(pii_regex)
+        scan_targets: list[Path] = list(iter_sidecar_paths(rokb))
+        if analysis_dir.is_dir() and analysis_dir.resolve() != rokb:
+            scan_targets.extend(sorted(analysis_dir.rglob("*.json")))
+        for p in scan_targets:
+            try:
+                txt = p.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            m = pii_pat.search(txt)
+            if m:
+                try:
+                    rel_p = p.relative_to(proj_root).as_posix()
+                except ValueError:
+                    rel_p = str(p)
+                violations.append(f"[PII LEAK] {rel_p} contains raw participant identifier `{m.group(0)}`")
+                invariant_status["7-pii-firewall"] = False
+
+    passed_count = sum(1 for ok in invariant_status.values() if ok)
+    return {
+        "rokb": str(rokb),
+        "project-root": str(proj_root),
+        "passed": len(violations) == 0,
+        "invariants-passed": passed_count,
+        "invariants-total": len(invariant_status),
+        "invariants": invariant_status,
+        "node-count": len(nodes),
+        "edge-count": total_edges,
+        "sha256-verified": sha_checked,
+        "pinned-outputs": len(pinned_outputs),
+        "violations": violations,
+        "advisories": advisories,
+    }
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="glimmer doctor",
+        description="Run the 7-invariant epistemic and cryptographic integrity audit on a Glimmer RO-KB.",
+    )
+    ap.add_argument("rokb", help="path to a Glimmer RO-KB directory")
+    ap.add_argument("--strict", action="store_true", help="treat warnings, missing local outputs, and unpinned analysis JSONs as hard errors")
+    ap.add_argument("--project-root", type=Path, default=None, help="explicit project/repo root directory")
+    ap.add_argument("--pii-regex", default=DEFAULT_PII_REGEX, help="regex for raw participant PII detection (pass '' to disable)")
+    ap.add_argument("--check-analysis-coverage", action="store_true", default=None, help="require 100%% of analysis/**/*.json to be pinned by an executed run-record")
+    ap.add_argument("--json", action="store_true", dest="as_json", help="emit machine-readable JSON")
+    args = ap.parse_args(argv)
+
+    res = run_doctor(
+        Path(args.rokb),
+        strict=args.strict,
+        project_root=args.project_root,
+        pii_regex=args.pii_regex or None,
+        check_analysis_coverage=args.check_analysis_coverage,
+    )
+
+    if args.as_json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        print(
+            f"Glimmer Doctor: {res['node-count']} nodes | {res['edge-count']} edges | "
+            f"{res['sha256-verified']} SHA-256 pins verified | "
+            f"{res['invariants-passed']}/{res['invariants-total']} invariants passed"
+        )
+        if res["violations"]:
+            print(f"FAILED with {len(res['violations'])} violation(s):")
+            for v in res["violations"]:
+                print(f"  ✗ {v}")
+        else:
+            print("PASSED: 7/7 epistemic and cryptographic invariants satisfied (0 violations).")
+        if res["advisories"]:
+            print(f"Advisories ({len(res['advisories'])}):")
+            for a in res["advisories"][:15]:
+                print(f"  ! {a}")
+            if len(res["advisories"]) > 15:
+                print(f"  ... and {len(res['advisories']) - 15} more")
+
+    return 0 if res["passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -2,6 +2,26 @@
 
 All notable changes to Glimmer (`glimmer-rokb`) are documented in this file.
 
+## [0.8.0] - 2026-12-10
+
+### Added
+- **Zero-YAML execution wrapper (`glimmer run [rokb] --experiment <id> -- <command...>`)**:
+  - Executes the command, computes SHA-256 hashes of the workflow script, inputs, and produced outputs, creates/updates canonical `derivative` and `run-record` nodes in place, advances canonical `experiment` status, and runs `glimmer sync`.
+- **Append-only dated execution/replay receipts (`attempts:` on `run-record`, RFC #15)**:
+  - Preserves immutable run definitions alongside dated execution and verification attempt records across `glimmer run` and `glimmer rerun --write-verdict`.
+- **First-class `sha256` input pins (`#23`)**:
+  - `run-record` inputs now accept and cryptographically verify `sha256` pins (alongside `datalad-annex-key` and `datalad-commit-sha`) for local or controlled-access files outside git-annex.
+- **Automatic relational edge compilation in `glimmer sync` (`#26`)**:
+  - Eliminates the dual-syntax orphan trap by compiling top-level relational fields (`based-on`, `method`, `inputs`, `outputs`, `experiment`, `produced-by`, `derives-from`, `superseded-by`) into `edges:` and `_glimmer-index.json`.
+- **Query-before-mint deduplication & strict lifecycle discipline (`glimmer add`, `#26`)**:
+  - Warns and blocks duplicate `experiment` / `concept` creation unless `--force` is passed; forbids `status: superseded` on `experiment` nodes and requires `--superseded-by` when superseding `derivative` nodes.
+- **Built-in 7-invariant audit & 1-command CI setup (`glimmer doctor [--strict]` & `glimmer init --ci`, `#26`)**:
+  - Verifies schema/index sync, 0 broken edges, 0 orphans, grounded findings, lifecycle discipline, live SHA-256 pins + `analysis/**/*.json` coverage, and raw `sub-<ID>` PII leak guards, plus scaffolds `.github/workflows/glimmer-verify.yml` and `.githooks/pre-commit`.
+
+### Fixed
+- **Automation-safe exit codes (`#24`)**:
+  - `glimmer sync`, `glimmer validate`, and `glimmer status` now exit `0` when `errors == 0` (reserving exit `2` for `--strict` warnings/drift so `set -euo pipefail` scripts never abort on advisory hints).
+
 ## [0.7.1] - 2026-11-28
 
 ### Added

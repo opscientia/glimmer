@@ -10,7 +10,7 @@ Checks:
   - the index file enumerates exactly the sidecars on disk
   - validator-hints warnings (non-fatal)
 
-Exits 0 if valid, 1 if errors, 2 if hint-level warnings (no errors).
+Exits 0 if valid (even with non-fatal warnings), 1 if errors, or 2 if --strict and warnings exist.
 """
 
 import sys, os, json, re, argparse, yaml
@@ -22,8 +22,11 @@ LOCAL_PROFILES_DIRNAME = "_glimmer-profiles"        # researcher profiles, local
 # IDs are kebab-style but allow uppercase letters and dots — needed for BIDS-canonical
 # tokens like `T1w`, `T2w`, version strings like `1.11.1`, and similar domain conventions.
 NAME_PATTERN = re.compile(r"^[a-zA-Z0-9]+([-.][a-zA-Z0-9]+)*$")
+SHA256_PIN_RE = re.compile(r"^(?:sha256:)?[0-9a-fA-F]{64}$")
 OUT_OF_GRAPH_EDGES = {"contributed-by", "cross-project"}  # target is out-of-graph: an identifier (ORCID/email) or a node in another project's graph (namespaced id), not a node in this index
 PUBLICATION_ROLES = {"project-output", "external-reference"}
+EXPERIMENT_STATUSES = {"planned", "active", "executed"}
+DERIVATIVE_STATUSES = {"active", "superseded", "done", "archived"}
 
 
 class _StrictLoader(yaml.SafeLoader):
@@ -262,6 +265,44 @@ def validate(rokb_path: Path, schema: dict, *, strict: bool = False):
             errors.append(f"{path}: publication `role` `{fm['role']}` invalid; "
                           f"expected one of {sorted(PUBLICATION_ROLES)}")
 
+        if node_type == "experiment" and "status" in fm:
+            if fm["status"] == "superseded":
+                errors.append(
+                    f"{path}: experiment `{node_id}` cannot have status `superseded`; "
+                    f"update canonical experiment nodes in place, or supersede derivatives instead"
+                )
+            elif fm["status"] not in EXPERIMENT_STATUSES:
+                errors.append(
+                    f"{path}: experiment `status` `{fm['status']}` invalid; "
+                    f"expected one of {sorted(EXPERIMENT_STATUSES)}"
+                )
+
+        if node_type == "derivative" and "status" in fm:
+            if fm["status"] not in DERIVATIVE_STATUSES:
+                errors.append(
+                    f"{path}: derivative `status` `{fm['status']}` invalid; "
+                    f"expected one of {sorted(DERIVATIVE_STATUSES)}"
+                )
+            elif fm["status"] == "superseded":
+                sup_targets = [
+                    e.get("target")
+                    for e in (fm.get("edges") or [])
+                    if isinstance(e, dict) and e.get("type") == "superseded-by" and e.get("target")
+                ]
+                if not sup_targets and isinstance(fm.get("superseded-by"), str) and fm["superseded-by"].strip():
+                    sup_targets = [fm["superseded-by"].strip()]
+                if not sup_targets:
+                    errors.append(
+                        f"{path}: derivative `{node_id}` has status `superseded` "
+                        f"but no `superseded-by` replacement node (--superseded-by)"
+                    )
+                else:
+                    for st_target in sup_targets:
+                        if st_target not in index_ids:
+                            errors.append(
+                                f"{path}: derivative `superseded-by` target `{st_target}` not in index"
+                            )
+
         # 5. Validate edges
         for edge in (fm.get("edges") or []):
             if not isinstance(edge, dict):
@@ -330,9 +371,12 @@ def validate(rokb_path: Path, schema: dict, *, strict: bool = False):
                 n = pin["node"]
                 if n not in index_ids:
                     errors.append(f"{path}: run-record input node `{n}` not in index")
-                if status != "planned" and not (pin.get("datalad-annex-key") or pin.get("datalad-commit-sha")):
+                sha_val = pin.get("sha256")
+                if sha_val is not None and (not isinstance(sha_val, str) or not SHA256_PIN_RE.match(sha_val.strip())):
+                    errors.append(f"{path}: run-record input `{n}` `sha256` pin `{sha_val}` must be 64 hex chars (optionally prefixed with sha256:)")
+                if status != "planned" and not (pin.get("datalad-annex-key") or pin.get("datalad-commit-sha") or sha_val):
                     errors.append(f"{path}: run-record input `{n}` has no content pin "
-                                  f"(datalad-annex-key/commit-sha) and status is `{status}` (pins required unless planned)")
+                                  f"(sha256/datalad-annex-key/commit-sha) and status is `{status}` (pins required unless planned)")
                 if n not in consumes_targets:
                     warnings.append(f"{path}: run-record input `{n}` not mirrored by a `consumes` edge")
             # outputs: non-empty list of pins; each `node` must resolve to a derivative
@@ -372,6 +416,13 @@ def validate(rokb_path: Path, schema: dict, *, strict: bool = False):
             if status == "executed" and not fm.get("replay-verdict"):
                 warnings.append(f"{path}: run-record status=executed but no `replay-verdict` "
                                 f"(run `glimmer run`/`rerun` with --write-verdict)")
+            attempts = fm.get("attempts")
+            if attempts is not None:
+                if not isinstance(attempts, list) or any(
+                    not isinstance(a, dict) or not a.get("timestamp") or not a.get("verdict")
+                    for a in attempts
+                ):
+                    errors.append(f"{path}: run-record `attempts` must be a list of dated attempt receipts with `timestamp` and `verdict`")
 
         if node_type == "dataset" and "produced-by" not in edge_types:
             warnings.append(f"{path}: dataset has no `produced-by` edge")
@@ -446,7 +497,7 @@ def main():
 
     if errors:
         sys.exit(1)
-    if warnings:
+    if args.strict and warnings:
         sys.exit(2)
     sys.exit(0)
 

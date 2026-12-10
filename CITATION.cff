@@ -23,5 +23,5 @@ keywords:
   - neuroimaging
   - datalad
 license: MIT
-version: "0.7.1"
-date-released: "2026-11-28"
+version: "0.8.0"
+date-released: "2026-12-10"

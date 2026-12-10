@@ -72,7 +72,91 @@ def _normalize_edges(edges: Any) -> list[dict]:
     return out
 
 
-def build_index_entry(rokb: Path, path: Path, fm: dict, body: str) -> dict:
+def _iter_target_ids(raw: Any) -> list[str]:
+    if isinstance(raw, str) and raw.strip():
+        return [raw.strip()]
+    if isinstance(raw, list):
+        out = []
+        for item in raw:
+            if isinstance(item, str) and item.strip():
+                out.append(item.strip())
+            elif isinstance(item, dict) and isinstance(item.get("node"), str) and item["node"].strip():
+                out.append(item["node"].strip())
+        return out
+    return []
+
+
+def compile_relational_edges(fm: dict, known_ids: Optional[set[str]] = None) -> list[dict]:
+    """Compile top-level relational fields (`based-on`, `method`, `inputs`, `outputs`,
+    `produced-by`, `derives-from`, `derived-from`, `experiment`, `superseded-by`) into
+    explicit `edges:` entries so authors never hit the dual-syntax orphan trap.
+
+    Existing `edges:` entries (including any extra metadata like `role` or `name`) are
+    preserved in order; missing `(type, target)` pairs are appended deterministically.
+    """
+    raw_edges = [dict(e) for e in (fm.get("edges") or []) if isinstance(e, dict)]
+    seen: set[tuple[str, str]] = {
+        (str(e["type"]), str(e["target"]))
+        for e in raw_edges
+        if e.get("type") and e.get("target")
+    }
+    node_type = str(fm.get("type") or "")
+    self_id = str(fm.get("id") or "")
+
+    candidates: list[tuple[str, str]] = []
+    if node_type == "finding":
+        for tid in _iter_target_ids(fm.get("based-on")):
+            candidates.append(("based-on", tid))
+        for tid in _iter_target_ids(fm.get("supports")):
+            candidates.append(("supports", tid))
+        for tid in _iter_target_ids(fm.get("challenged-by")):
+            candidates.append(("challenged-by", tid))
+        for tid in _iter_target_ids(fm.get("experiment")):
+            candidates.append(("supports-experiment", tid))
+        for tid in _iter_target_ids(fm.get("superseded-by")):
+            candidates.append(("superseded-by", tid))
+    elif node_type == "run-record":
+        for tid in _iter_target_ids(fm.get("method")):
+            candidates.append(("reruns", tid))
+        for tid in _iter_target_ids(fm.get("inputs")):
+            candidates.append(("consumes", tid))
+        for tid in _iter_target_ids(fm.get("outputs")):
+            candidates.append(("regenerates", tid))
+        for tid in _iter_target_ids(fm.get("experiment")):
+            candidates.append(("supports-experiment", tid))
+        for tid in _iter_target_ids(fm.get("superseded-by")):
+            candidates.append(("superseded-by", tid))
+    elif node_type == "derivative":
+        for tid in _iter_target_ids(fm.get("produced-by")):
+            candidates.append(("produced-by", tid))
+        for tid in _iter_target_ids(fm.get("derives-from")) + _iter_target_ids(fm.get("derived-from")):
+            candidates.append(("derives-from", tid))
+        for tid in _iter_target_ids(fm.get("experiment")):
+            candidates.append(("supports-experiment", tid))
+        for tid in _iter_target_ids(fm.get("superseded-by")):
+            candidates.append(("superseded-by", tid))
+    elif node_type == "dataset":
+        for tid in _iter_target_ids(fm.get("produced-by")):
+            candidates.append(("produced-by", tid))
+        for tid in _iter_target_ids(fm.get("derives-from")) + _iter_target_ids(fm.get("derived-from")):
+            candidates.append(("derives-from", tid))
+    elif node_type in ("concept", "method", "publication", "reference"):
+        for tid in _iter_target_ids(fm.get("superseded-by")):
+            candidates.append(("superseded-by", tid))
+
+    for etype, target in candidates:
+        if not target or target == self_id:
+            continue
+        if known_ids is not None and target not in known_ids:
+            continue
+        pair = (etype, target)
+        if pair not in seen:
+            seen.add(pair)
+            raw_edges.append({"type": etype, "target": target})
+    return raw_edges
+
+
+def build_index_entry(rokb: Path, path: Path, fm: dict, body: str, *, known_ids: Optional[set[str]] = None) -> dict:
     """Build one enriched `_glimmer-index.json` node record (superset of {id, type, path})."""
     entry: dict[str, Any] = {
         "id": fm["id"],
@@ -97,14 +181,15 @@ def build_index_entry(rokb: Path, path: Path, fm: dict, body: str) -> dict:
     summary = extract_summary(fm, body)
     if summary:
         entry["summary"] = summary
-    entry["edges"] = _normalize_edges(fm.get("edges"))
+    entry["edges"] = _normalize_edges(compile_relational_edges(fm, known_ids=known_ids))
     return entry
 
 
 def build_enriched_index(rokb: Path, existing: Optional[dict] = None, *, generated_at: Optional[str] = None) -> dict:
     rokb = Path(rokb)
     existing = existing or {}
-    entries = []
+    parsed_nodes: list[tuple[Path, dict, str]] = []
+    known_ids: set[str] = set()
     program_ids = []
     for path in iter_sidecar_paths(rokb):
         try:
@@ -113,9 +198,15 @@ def build_enriched_index(rokb: Path, existing: Optional[dict] = None, *, generat
             continue
         if not fm.get("id") or not fm.get("type"):
             continue
-        entries.append(build_index_entry(rokb, path, fm, body))
+        parsed_nodes.append((path, fm, body))
+        known_ids.add(str(fm["id"]))
         if fm["type"] == "program":
             program_ids.append(fm["id"])
+
+    entries = [
+        build_index_entry(rokb, path, fm, body, known_ids=known_ids)
+        for path, fm, body in parsed_nodes
+    ]
 
     entries.sort(key=lambda r: (r["path"], r["id"]))
     ver = _schema_version()
@@ -150,12 +241,13 @@ def build_enriched_index(rokb: Path, existing: Optional[dict] = None, *, generat
 
 def _project_root_for(rokb: Path) -> Path:
     rokb = Path(rokb).resolve()
-    if (rokb / "workspace.json").is_file():
+    if (rokb / "workspace.json").is_file() or (rokb / ".git").exists():
         return rokb
     if rokb.parent != rokb and (
         (rokb.parent / "workspace.json").is_file()
-        or any((rokb.parent / d).is_dir() for d in DEFAULT_WATCH_DIRS)
+        or any((rokb.parent / d).is_dir() for d in (*DEFAULT_WATCH_DIRS, "analysis", "inputs", "out"))
         or (rokb.parent / ".git").exists()
+        or rokb.name in ("research-program", "rokb")
     ):
         return rokb.parent
     return rokb
@@ -363,23 +455,43 @@ def sync_rokb(
     existing_index = json.loads(index_path.read_text(encoding="utf-8")) if index_path.is_file() else {}
 
     updated_hashes: list[str] = []
+    compiled_edge_files: list[str] = []
     now_iso = _utc_now_iso()
 
-    for path in iter_sidecar_paths(rokb):
-        if path.suffix != ".md":
+    sidecar_paths = iter_sidecar_paths(rokb)
+    known_ids: set[str] = set()
+    for path in sidecar_paths:
+        try:
+            fm, _ = read_sidecar(path)
+            if fm.get("id"):
+                known_ids.add(str(fm["id"]))
+        except ValueError:
             continue
+
+    for path in sidecar_paths:
         try:
             fm, body = read_sidecar(path)
         except ValueError:
             continue
-        actual = compute_body_hash(body)
-        if not _hashes_match(fm.get("provenance-hash"), actual):
-            updated_hashes.append(path.relative_to(rokb).as_posix())
+        compiled = compile_relational_edges(fm, known_ids=known_ids)
+        edges_added = len(compiled) > len(fm.get("edges") or [])
+        if edges_added:
+            compiled_edge_files.append(path.relative_to(rokb).as_posix())
             if not check:
+                fm["edges"] = compiled
+
+        if path.suffix == ".md":
+            actual = compute_body_hash(body)
+            hash_changed = not _hashes_match(fm.get("provenance-hash"), actual)
+            if hash_changed:
+                updated_hashes.append(path.relative_to(rokb).as_posix())
+            if (hash_changed or edges_added) and not check:
                 fm["provenance-hash"] = actual
-                if touch_modified:
+                if touch_modified and hash_changed:
                     fm["modified"] = now_iso
                 _write_md_sidecar(path, fm, body)
+        elif path.suffix == ".json" and edges_added and not check:
+            path.write_text(json.dumps(fm, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     new_index = build_enriched_index(rokb, existing_index, generated_at=now_iso)
     old_nodes = existing_index.get("nodes") if isinstance(existing_index, dict) else None
@@ -419,6 +531,7 @@ def sync_rokb(
         "rokb": str(rokb),
         "mode": "check" if check else "sync",
         "updated-hashes": updated_hashes,
+        "compiled-edges": compiled_edge_files,
         "index-changed": index_changed,
         "node-count": new_index["node-count"],
         "errors": errors,
@@ -439,6 +552,7 @@ def init_rokb(
     domain: Optional[str] = None,
     with_profile: bool = False,
     with_agents_snippet: bool = False,
+    with_ci: bool = False,
 ) -> dict:
     rokb = Path(target)
     rokb.mkdir(parents=True, exist_ok=True)
@@ -522,10 +636,60 @@ def init_rokb(
             "4. Put external cited papers under `references/` (`type: reference`) with epistemic edges "
             "(`supports`, `challenges`, `contradicts`, `overlaps-with`, `extends`, `addresses-concept`).\n"
             "5. Put project outputs under `publications/` (`type: publication`, `role: project-output`).\n"
-            "6. After edits, run `glimmer sync .` and check `glimmer status .` for draft/artifact drift.\n",
+            "6. Execute reproducible runs with `glimmer run . --experiment <id> -- <command>`.\n"
+            "7. After edits, run `glimmer sync .` and `glimmer doctor . --strict`.\n",
             encoding="utf-8",
         )
         created_files.append("AGENTS.glimmer.md")
+
+    if with_ci:
+        proj_root = _project_root_for(rokb)
+        try:
+            rel_rokb = rokb.resolve().relative_to(proj_root).as_posix()
+        except ValueError:
+            rel_rokb = "."
+        if not rel_rokb:
+            rel_rokb = "."
+        wf_dir = proj_root / ".github" / "workflows"
+        wf_dir.mkdir(parents=True, exist_ok=True)
+        wf_path = wf_dir / "glimmer-verify.yml"
+        wf_path.write_text(
+            "name: Glimmer Provenance & Integrity Gate\n\n"
+            "on:\n"
+            "  push:\n"
+            "  pull_request:\n\n"
+            "permissions:\n"
+            "  contents: read\n\n"
+            "jobs:\n"
+            "  verify:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      - uses: actions/checkout@v4\n"
+            "      - uses: actions/setup-python@v5\n"
+            "        with:\n"
+            "          python-version: '3.12'\n"
+            "      - name: Install glimmer-rokb\n"
+            "        run: python -m pip install glimmer-rokb\n"
+            "      - name: Check sync & 7-invariant graph doctor\n"
+            f"        run: |\n"
+            f"          glimmer sync {rel_rokb} --check\n"
+            f"          glimmer doctor {rel_rokb} --strict\n",
+            encoding="utf-8",
+        )
+        created_files.append(wf_path.relative_to(proj_root).as_posix() if proj_root in wf_path.parents else str(wf_path))
+
+        hooks_dir = proj_root / ".githooks"
+        hooks_dir.mkdir(parents=True, exist_ok=True)
+        hook_path = hooks_dir / "pre-commit"
+        hook_path.write_text(
+            "#!/usr/bin/env sh\n"
+            "set -eu\n"
+            f"glimmer sync {rel_rokb} --check\n"
+            f"glimmer doctor {rel_rokb}\n",
+            encoding="utf-8",
+        )
+        hook_path.chmod(0o755)
+        created_files.append(hook_path.relative_to(proj_root).as_posix() if proj_root in hook_path.parents else str(hook_path))
 
     errors, warnings = validate(rokb, load_schema())
     return {
@@ -567,7 +731,7 @@ def scaffold_amendment(rokb: Path, method_id: str, reason: str) -> dict:
             existing_nums.append(int(m.group(1)))
     num = (max(existing_nums) + 1) if existing_nums else 1
     code = f"AMEND-{num:03d}"
-    slug = _slugify(method_id)[:40]
+    slug = _slugify(method_id)[:40].strip("-")
     out_path = amend_dir / f"{code}-{slug}.md"
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     out_path.write_text(
@@ -583,6 +747,240 @@ def scaffold_amendment(rokb: Path, method_id: str, reason: str) -> dict:
         encoding="utf-8",
     )
     return {"code": code, "path": str(out_path), "method": method_id, "reason": reason}
+
+
+_DEDUP_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "does", "for", "from", "how",
+    "in", "into", "is", "it", "of", "on", "or", "study", "test", "that", "the",
+    "to", "using", "via", "vs", "with", "whether",
+}
+
+_TYPE_SUBDIR = {
+    "concept": "concepts",
+    "experiment": "experiments",
+    "method": "methods",
+    "dataset": "datasets",
+    "derivative": "derivatives",
+    "finding": "findings",
+    "publication": "publications",
+    "reference": "references",
+    "standard": "standards",
+    "persona": "personas",
+    "organization": "organizations",
+    "instrument": "instruments",
+    "run-record": "run-records",
+}
+
+
+class DuplicateNodeCandidateError(ValueError):
+    """Raised when `glimmer add` detects a likely duplicate canonical node and `--force` was not passed."""
+
+    def __init__(self, message: str, candidates: list[dict]):
+        super().__init__(message)
+        self.candidates = candidates
+
+
+def _content_tokens(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]{3,}", (text or "").lower())
+    return {w for w in words if w not in _DEDUP_STOPWORDS}
+
+
+def find_similar_nodes(rokb: Path, node_type: str, title_and_statement: str) -> list[dict]:
+    """Query-before-mint deduplication check across existing nodes of `node_type`."""
+    query_toks = _content_tokens(title_and_statement)
+    if not query_toks:
+        return []
+    matches: list[dict] = []
+    for path in iter_sidecar_paths(rokb):
+        try:
+            fm, body = read_sidecar(path)
+        except ValueError:
+            continue
+        if fm.get("type") != node_type:
+            continue
+        cand_text = " ".join(
+            str(x)
+            for x in (fm.get("name"), fm.get("statement"), fm.get("interpretation"), extract_summary(fm, body))
+            if x
+        )
+        cand_toks = _content_tokens(cand_text)
+        if not cand_toks:
+            continue
+        overlap = query_toks & cand_toks
+        union = query_toks | cand_toks
+        jaccard = len(overlap) / len(union) if union else 0.0
+        recall_q = len(overlap) / len(query_toks) if query_toks else 0.0
+        if jaccard >= 0.42 or (len(overlap) >= 3 and recall_q >= 0.6):
+            matches.append({
+                "id": fm.get("id"),
+                "name": fm.get("name"),
+                "status": extract_status(fm),
+                "path": path.relative_to(rokb).as_posix(),
+                "score": round(max(jaccard, recall_q), 3),
+                "shared-terms": sorted(overlap),
+            })
+    matches.sort(key=lambda m: (-m["score"], str(m["id"])))
+    return matches
+
+
+def add_node(
+    rokb: Path,
+    *,
+    node_type: str,
+    name: str,
+    node_id: Optional[str] = None,
+    status: Optional[str] = None,
+    statement: Optional[str] = None,
+    interpretation: Optional[str] = None,
+    based_on: Optional[list[str]] = None,
+    superseded_by: Optional[str] = None,
+    supersedes: Optional[str] = None,
+    tool_name: Optional[str] = None,
+    version: Optional[str] = None,
+    provenance_mode: str = "deterministic",
+    concept_kind: str = "hypothesis",
+    edges: Optional[list[str]] = None,
+    body_text: Optional[str] = None,
+    force: bool = False,
+) -> dict:
+    """Author a canonical RO-KB node with query-before-mint deduplication and strict lifecycle checks."""
+    rokb = Path(rokb)
+    if node_type not in _TYPE_SUBDIR:
+        raise ValueError(f"Unsupported node type `{node_type}`; expected one of {sorted(_TYPE_SUBDIR)}")
+
+    # Lifecycle enforcement before touching disk
+    if node_type == "experiment":
+        eff_status = status or "planned"
+        if eff_status == "superseded":
+            raise ValueError(
+                "experiment cannot have status `superseded`; update canonical experiment nodes in place, or supersede derivatives instead"
+            )
+        if eff_status not in ("planned", "active", "executed"):
+            raise ValueError(f"experiment status `{eff_status}` invalid; expected one of ['active', 'executed', 'planned']")
+    elif node_type == "derivative":
+        eff_status = status or "active"
+        if eff_status not in ("active", "superseded", "done", "archived"):
+            raise ValueError(f"derivative status `{eff_status}` invalid; expected one of ['active', 'archived', 'done', 'superseded']")
+        if eff_status == "superseded" and not superseded_by:
+            raise ValueError("derivative with status `superseded` requires `--superseded-by <replacement-node-id>`")
+    elif node_type == "concept":
+        eff_status = status or "open"
+    else:
+        eff_status = status
+
+    # Index existing IDs and program anchor
+    existing_by_id: dict[str, tuple[Path, dict, str]] = {}
+    program_id: Optional[str] = None
+    for p in iter_sidecar_paths(rokb):
+        try:
+            fm_p, body_p = read_sidecar(p)
+        except ValueError:
+            continue
+        if fm_p.get("id"):
+            existing_by_id[str(fm_p["id"])] = (p, fm_p, body_p)
+        if fm_p.get("type") == "program" and program_id is None:
+            program_id = str(fm_p.get("id"))
+
+    prefix = "exp" if node_type == "experiment" else ("ref" if node_type == "reference" else ("pub" if node_type == "publication" else node_type))
+    resolved_id = node_id or f"{prefix}-{_slugify(name)[:48].strip('-')}"
+    if resolved_id in existing_by_id:
+        raise ValueError(f"Node ID `{resolved_id}` already exists at {existing_by_id[resolved_id][0].relative_to(rokb).as_posix()}; update it in place")
+
+    if superseded_by and superseded_by not in existing_by_id:
+        raise KeyError(f"`--superseded-by` target `{superseded_by}` does not exist in {rokb}")
+    if supersedes and supersedes not in existing_by_id:
+        raise KeyError(f"`--supersedes` target `{supersedes}` does not exist in {rokb}")
+
+    # Query-before-mint dedup check for experiments & concepts
+    if node_type in ("experiment", "concept") and not force:
+        probe_text = " ".join(x for x in (name, statement, body_text) if x)
+        dups = find_similar_nodes(rokb, node_type, probe_text)
+        if dups:
+            top = dups[0]
+            raise DuplicateNodeCandidateError(
+                f"Potential duplicate {node_type} detected: `{top['id']}` ({top['name']}, status={top['status']}, score={top['score']}). "
+                f"Reuse/update `{top['id']}` in place, or pass `--force` to mint a distinct node.",
+                dups,
+            )
+
+    now = _utc_now_iso()
+    fm: dict[str, Any] = {
+        "id": resolved_id,
+        "type": node_type,
+        "name": name,
+        "created": now,
+        "modified": now,
+    }
+    if eff_status:
+        fm["status"] = eff_status
+
+    if node_type == "concept":
+        fm["concept-kind"] = concept_kind
+        fm["statement"] = statement or name
+    elif node_type == "method":
+        fm["tool"] = tool_name or "python"
+        fm["version"] = version or "1.0"
+    elif node_type == "derivative":
+        fm["provenance-mode"] = provenance_mode
+    elif node_type == "finding":
+        if not based_on:
+            raise ValueError("finding node requires at least one `--based-on <node-id>` evidence link")
+        for bid in based_on:
+            if bid not in existing_by_id:
+                raise KeyError(f"`--based-on` target `{bid}` does not exist in {rokb}")
+        fm["interpretation"] = interpretation or statement or name
+        fm["based-on"] = list(based_on)
+    elif node_type == "publication":
+        fm["pub-status"] = status or "draft"
+        fm["role"] = "project-output"
+
+    edge_list: list[dict] = []
+    if program_id and resolved_id != program_id:
+        edge_list.append({"type": "in-program", "target": program_id})
+    for raw_e in (edges or []):
+        if ":" not in raw_e:
+            raise ValueError(f"Invalid --edge `{raw_e}`; expected `<edge-type>:<target-node-id>`")
+        et, tg = raw_e.split(":", 1)
+        edge_list.append({"type": et.strip(), "target": tg.strip()})
+    if superseded_by:
+        fm["superseded-by"] = superseded_by
+        edge_list.append({"type": "superseded-by", "target": superseded_by})
+    fm["edges"] = compile_relational_edges({**fm, "edges": edge_list})
+
+    body = body_text if body_text is not None else f"\n# {name}\n\n{statement or interpretation or name}\n"
+    if not body.startswith("\n"):
+        body = "\n" + body
+    if not body.endswith("\n"):
+        body += "\n"
+    fm["provenance-hash"] = compute_body_hash(body)
+
+    out_dir = rokb / _TYPE_SUBDIR[node_type]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"{resolved_id}.md"
+    _write_md_sidecar(out_path, fm, body)
+
+    # Optionally mark an older derivative superseded in place pointing to this new node
+    if supersedes:
+        old_p, old_fm, old_body = existing_by_id[supersedes]
+        if old_fm.get("type") == "experiment":
+            raise ValueError("Cannot mark an `experiment` superseded; update canonical experiments in place")
+        old_fm["status"] = "superseded"
+        old_fm["superseded-by"] = resolved_id
+        old_fm["modified"] = now
+        old_fm["edges"] = compile_relational_edges(old_fm)
+        old_fm["provenance-hash"] = compute_body_hash(old_body)
+        _write_md_sidecar(old_p, old_fm, old_body)
+
+    sync_res = sync_rokb(rokb, check=False)
+    return {
+        "id": resolved_id,
+        "type": node_type,
+        "path": out_path.relative_to(rokb).as_posix(),
+        "status": eff_status,
+        "superseded-old": supersedes,
+        "errors": sync_res["errors"],
+        "warnings": sync_res["warnings"],
+    }
 
 
 def migrate_references(rokb: Path, *, mode: str = "role", apply: bool = False) -> dict:
@@ -689,7 +1087,28 @@ def main(argv: Optional[list[str]] = None) -> int:
     p_init.add_argument("--domain", default=None, help="default-domain profile name")
     p_init.add_argument("--with-profile", action="store_true", help="scaffold a local domain profile under _glimmer-profiles/")
     p_init.add_argument("--agents-snippet", action="store_true", help="write a starter AGENTS.glimmer.md protocol snippet")
+    p_init.add_argument("--ci", action="store_true", dest="with_ci", help="scaffold GitHub Actions workflow + .githooks/pre-commit provenance gate")
     p_init.add_argument("--json", action="store_true", dest="as_json")
+
+    p_add = sub.add_parser("add", help="author a canonical node with query-before-mint deduplication and lifecycle checks")
+    p_add.add_argument("rokb", help="path to RO-KB directory")
+    p_add.add_argument("--type", required=True, dest="node_type", choices=sorted(_TYPE_SUBDIR), help="node type")
+    p_add.add_argument("--name", required=True, help="human-readable title")
+    p_add.add_argument("--id", dest="node_id", default=None, help="explicit kebab-case node ID")
+    p_add.add_argument("--status", default=None, help="initial lifecycle status")
+    p_add.add_argument("--statement", default=None, help="hypothesis/question statement (for concept)")
+    p_add.add_argument("--interpretation", default=None, help="grounded claim summary (for finding)")
+    p_add.add_argument("--based-on", action="append", dest="based_on", help="evidence node ID (repeatable, required for finding)")
+    p_add.add_argument("--superseded-by", default=None, help="replacement node ID (required when derivative status=superseded)")
+    p_add.add_argument("--supersedes", default=None, help="mark an older derivative node superseded by this new node")
+    p_add.add_argument("--tool", dest="tool_name", default=None, help="tool name (for method)")
+    p_add.add_argument("--version", dest="tool_version", default=None, help="tool version (for method)")
+    p_add.add_argument("--provenance-mode", choices=["deterministic", "stochastic", "agent-inferred"], default="deterministic")
+    p_add.add_argument("--concept-kind", choices=["research-question", "hypothesis", "theme", "construct"], default="hypothesis")
+    p_add.add_argument("--edge", action="append", dest="edges", help="outgoing edge `<edge-type>:<target-id>` (repeatable)")
+    p_add.add_argument("--body", default=None, help="optional Markdown body text")
+    p_add.add_argument("--force", action="store_true", help="bypass query-before-mint duplicate guard")
+    p_add.add_argument("--json", action="store_true", dest="as_json")
 
     p_hash = sub.add_parser("hash", help="print sha256:<hex> for a file")
     p_hash.add_argument("path", help="file to hash")
@@ -722,6 +1141,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                 verb = "Would update" if args.check else "Updated"
                 print(f"Glimmer {res['mode']}: {res['rokb']} ({res['node-count']} nodes)")
                 print(f"  {verb} body hashes: {len(res['updated-hashes'])}")
+                if res.get("compiled-edges"):
+                    print(f"  {verb} relational edges: {len(res['compiled-edges'])} sidecar(s)")
                 print(f"  Index {'needs refresh' if args.check and res['index-changed'] else ('updated' if res['index-changed'] else 'unchanged')}")
                 print(f"  Validation: {len(res['errors'])} error(s), {len(res['warnings'])} warning(s)")
                 for e in res["errors"]:
@@ -732,9 +1153,9 @@ def main(argv: Optional[list[str]] = None) -> int:
                     print(f"  Workspace build: {res['workspace-build']}")
             if res["errors"]:
                 return 1
-            if args.check and (res["updated-hashes"] or res["index-changed"]):
+            if args.check and (res["updated-hashes"] or res.get("compiled-edges") or res["index-changed"]):
                 return 1
-            if res["warnings"]:
+            if args.strict and res["warnings"]:
                 return 2
             return 0
 
@@ -751,7 +1172,12 @@ def main(argv: Optional[list[str]] = None) -> int:
                 _print_status_text(st)
             if st["validation"]["error-count"] > 0:
                 return 1
-            if st["hash-drift"] or st["index"]["stale"] or st["workspace-drift"]["newer-files"] or st["validation"]["warning-count"] > 0:
+            if args.strict and (
+                st["hash-drift"]
+                or st["index"]["stale"]
+                or st["workspace-drift"]["newer-files"]
+                or st["validation"]["warning-count"] > 0
+            ):
                 return 2
             return 0
 
@@ -762,6 +1188,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 domain=args.domain,
                 with_profile=args.with_profile,
                 with_agents_snippet=args.agents_snippet,
+                with_ci=args.with_ci,
             )
             if args.as_json:
                 print(json.dumps(res, indent=2, ensure_ascii=False))
@@ -770,6 +1197,43 @@ def main(argv: Optional[list[str]] = None) -> int:
                 for f in res["created-files"]:
                     print(f"  + {f}")
                 print(f"Validation: {len(res['errors'])} error(s), {len(res['warnings'])} warning(s)")
+            return 1 if res["errors"] else 0
+
+        if args.op == "add":
+            try:
+                res = add_node(
+                    Path(args.rokb),
+                    node_type=args.node_type,
+                    name=args.name,
+                    node_id=args.node_id,
+                    status=args.status,
+                    statement=args.statement,
+                    interpretation=args.interpretation,
+                    based_on=args.based_on,
+                    superseded_by=args.superseded_by,
+                    supersedes=args.supersedes,
+                    tool_name=args.tool_name,
+                    version=args.tool_version,
+                    provenance_mode=args.provenance_mode,
+                    concept_kind=args.concept_kind,
+                    edges=args.edges,
+                    body_text=args.body,
+                    force=args.force,
+                )
+            except DuplicateNodeCandidateError as dup_exc:
+                if args.as_json:
+                    print(json.dumps({"error": str(dup_exc), "duplicates": dup_exc.candidates}, indent=2, ensure_ascii=False))
+                else:
+                    print(f"warning: {dup_exc}", file=sys.stderr)
+                    for c in dup_exc.candidates[:5]:
+                        print(f"  ~ {c['id']} [{c.get('status') or 'unset'}] {c['name']} (score={c['score']}, shared={','.join(c['shared-terms'][:6])})", file=sys.stderr)
+                return 2
+            if args.as_json:
+                print(json.dumps(res, indent=2, ensure_ascii=False))
+            else:
+                print(f"Added [{res['type']}] {res['id']} -> {res['path']}")
+                if res.get("superseded-old"):
+                    print(f"  superseded: {res['superseded-old']} -> {res['id']}")
             return 1 if res["errors"] else 0
 
         if args.op == "hash":
