@@ -2,6 +2,13 @@
 
 All notable changes to Glimmer (`glimmer-rokb`) are documented in this file.
 
+## [0.8.1] - 2026-12-11
+
+### Added
+- **Zotero / CSL-JSON / BibTeX importer (`glimmer import-zotero <rokb> [source]`)**:
+  - Imports Zotero CSL-JSON exports (`.json`), BibTeX exports (`.bib`), Zotero REST API v3 item arrays, or live `--user` / `--group` collections directly into schema-valid `type: reference` nodes.
+  - Deduplicates automatically against existing `reference` and `publication` nodes by normalized DOI and title, links optional `--concept` targets with epistemic stance edges (`addresses-concept`, `supports`, `challenges`, `contradicts`, `overlaps-with`, `extends`), supports `--dry-run` and `--json`, and runs `glimmer sync`.
+
 ## [0.8.0] - 2026-12-10
 
 ### Added
