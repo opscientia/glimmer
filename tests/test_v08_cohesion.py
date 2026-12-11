@@ -281,6 +281,125 @@ class GlimmerV08CohesionTests(unittest.TestCase):
         # Clean again -> 7/7 passed
         self.assertTrue(gdoctor.run_doctor(self.rokb, strict=True)["passed"])
 
+    def test_import_zotero_csl_bibtex_and_dedup(self):
+        # 1. Create a concept so imported Zotero items can attach stance edges
+        cid = "concept-striatal-adolescence"
+        add_c = self._cli(
+            "add",
+            str(self.rokb),
+            "--type",
+            "concept",
+            "--id",
+            cid,
+            "--name",
+            "Striatal functional organization across adolescence",
+            "--statement",
+            "Striatal corticostriatal connectivity reorganizes nonlinearly across adolescence.",
+        )
+        self.assertEqual(add_c.returncode, 0, add_c.stderr)
+
+        # 2. CSL-JSON + Zotero API v3 mixed export
+        csl_file = self.project / "zotero_export.json"
+        csl_payload = [
+            {
+                "id": "choi2012striatum",
+                "type": "article-journal",
+                "title": "The organization of the human striatum estimated by intrinsic functional connectivity",
+                "author": [{"given": "Eun Young", "family": "Choi"}, {"given": "Randy L.", "family": "Buckner"}],
+                "issued": {"date-parts": [[2012, 10, 15]]},
+                "container-title": "Journal of Neurophysiology",
+                "DOI": "https://doi.org/10.1152/jn.00270.2012",
+                "abstract": "Resting-state fMRI parcellation of human striatum across 1,000 subjects.",
+            },
+            {
+                "key": "ZOT99KEY",
+                "data": {
+                    "itemType": "preprint",
+                    "title": "Brain-JEPA: Brain Dynamics Foundation Model with Gradient Positioning",
+                    "creators": [{"firstName": "Zijian", "lastName": "Dong"}],
+                    "date": "2024-09",
+                    "extra": "DOI: 10.48550/arXiv.2409.19407",
+                    "notes": "Key foundation model comparator for zero-shot developmental transfer.",
+                },
+            },
+            {
+                "key": "ATTACH1",
+                "data": {"itemType": "attachment", "title": "Full Text PDF"},
+            },
+        ]
+        csl_file.write_text(json.dumps(csl_payload), encoding="utf-8")
+
+        dry = self._cli(
+            "import-zotero",
+            str(self.rokb),
+            str(csl_file),
+            "--concept",
+            cid,
+            "--stance",
+            "supports",
+            "--dry-run",
+            "--json",
+        )
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        dry_obj = json.loads(dry.stdout)
+        self.assertEqual(dry_obj["imported-count"], 2)
+        self.assertEqual(list((self.rokb / "references").glob("*.md")), [])
+
+        imp1 = self._cli(
+            "import-zotero",
+            str(self.rokb),
+            str(csl_file),
+            "--concept",
+            cid,
+            "--stance",
+            "supports",
+            "--json",
+        )
+        self.assertEqual(imp1.returncode, 0, imp1.stderr)
+        imp1_obj = json.loads(imp1.stdout)
+        self.assertEqual(imp1_obj["imported-count"], 2)
+        self.assertEqual(imp1_obj["errors"], [])
+
+        # 3. BibTeX import with 1 duplicate DOI (Choi 2012) and 1 new entry (Larsen & Luna 2018)
+        bib_file = self.project / "refs.bib"
+        bib_file.write_text(
+            """
+            @article{choi2012dup,
+              title = {The organization of the human striatum estimated by intrinsic functional connectivity},
+              author = {Choi, Eun Young and Buckner, Randy L.},
+              journal = {Journal of Neurophysiology},
+              year = {2012},
+              doi = {10.1152/JN.00270.2012}
+            }
+            @article{larsen2018adolescence,
+              title = {Adolescence as a neurobiological critical period for the development of higher-order cognition},
+              author = {Larsen, Bart and Luna, Beatriz},
+              journal = {Neuroscience and Biobehavioral Reviews},
+              year = {2018},
+              doi = {10.1016/j.neubiorev.2018.09.005}
+            }
+            """,
+            encoding="utf-8",
+        )
+        imp2 = self._cli(
+            "import-zotero",
+            str(self.rokb),
+            str(bib_file),
+            "--concept",
+            cid,
+            "--stance",
+            "extends",
+            "--json",
+        )
+        self.assertEqual(imp2.returncode, 0, imp2.stderr)
+        imp2_obj = json.loads(imp2.stdout)
+        self.assertEqual(imp2_obj["imported-count"], 1)
+        self.assertEqual(imp2_obj["skipped-duplicates-count"], 1)
+
+        # 4. Graph passes `glimmer doctor --strict` (7/7 invariants, 0 orphans, 0 schema errors)
+        doc_ok = gdoctor.run_doctor(self.rokb, strict=True)
+        self.assertTrue(doc_ok["passed"], doc_ok["violations"])
+
 
 if __name__ == "__main__":
     unittest.main()

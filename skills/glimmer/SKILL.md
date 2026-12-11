@@ -55,10 +55,13 @@ Execute reproducible analyses without manual YAML authoring, and audit all 7 epi
 
 ```sh
 glimmer add <rokb> --type experiment --name "<Experiment Title>"
+glimmer import-zotero <rokb> library.json --concept <concept-id> --stance supports
 glimmer run <rokb> --experiment <exp-id> -- python analysis/run_model.py
 glimmer sync <rokb>
 glimmer doctor <rokb> --strict
 ```
+
+- `glimmer import-zotero` ingests Zotero CSL-JSON, Zotero REST API v3 JSON, BibTeX (`.bib`), or live `--user` / `--group` Zotero collections into deduplicated `type: reference` nodes with optional epistemic stance edges.
 
 - `glimmer add` checks for semantically overlapping `concept`/`experiment` nodes before minting duplicates and enforces strict lifecycle transitions (`experiment` updated in place; `derivative` supersession requires `--superseded-by`).
 - `glimmer status` surfaces body-hash mismatches, stale `_glimmer-index.json`, schema errors/warnings, and **draft/artifact drift**.
