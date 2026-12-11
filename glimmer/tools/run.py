@@ -20,18 +20,89 @@ from pathlib import Path
 
 import yaml
 
-RUNNER_VERSION = "glimmer-run 0.6.0-hardening"
+RUNNER_VERSION = "glimmer-run 0.9.0-datalad"
 SUCCESS = {"executed", "verified", "normalized-match", "reproduced-within-tolerance", "structurally-valid", "checks-passed"}
+_ANNEX_KEY_RE = re.compile(r"((SHA256|MD5)(E?)-s([0-9]+)--([0-9a-fA-F]+)[^\s/]*)")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # graph + hashing helpers
 # ─────────────────────────────────────────────────────────────────────────────
+def parse_annex_key(path) -> dict | None:
+    """Parse a git-annex symlink target in <1 ms without materializing bulky files.
+
+    Returns a dict with ``key``, ``algorithm``, ``size``, and ``digest`` (or ``None``
+    when *path* is not a git-annex symlink with a hash-based key).
+    """
+    p = Path(path)
+    if not p.is_symlink():
+        return None
+    try:
+        target = os.readlink(p)
+    except OSError:
+        return None
+    if "annex/objects" not in target.replace("\\", "/"):
+        return None
+    m = _ANNEX_KEY_RE.search(target)
+    if not m:
+        return None
+    full_key, alg, _ext, size_s, digest = m.groups()
+    expected_len = 64 if alg == "SHA256" else 32
+    if len(digest) != expected_len:
+        return None
+    return {
+        "key": full_key,
+        "algorithm": alg,
+        "size": int(size_s),
+        "digest": digest.lower(),
+    }
+
+
+def _git_head_sha(repo_dir: Path) -> str | None:
+    try:
+        rc = subprocess.run(
+            ["git", "-C", str(repo_dir), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=5,
+        )
+        sha = rc.stdout.strip()
+        if rc.returncode == 0 and re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+            return sha
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def _is_git_regular_blob(repo_dir: Path, commit: str, rel_path: str) -> bool:
+    try:
+        rc = subprocess.run(
+            ["git", "-C", str(repo_dir), "ls-tree", commit, "--", rel_path],
+            capture_output=True, text=True, timeout=5,
+        )
+        return rc.returncode == 0 and rc.stdout.startswith(("100644 ", "100755 "))
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _load_project_config(workdir: Path, rokb_dir: Path) -> dict:
+    for cand in (workdir / "glimmer.yaml", rokb_dir / "glimmer.yaml"):
+        if cand.is_file():
+            try:
+                data = yaml.safe_load(cand.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data
+            except Exception:
+                pass
+    return {}
+
+
 def sha256_file(path) -> str:
-    """Streaming SHA-256 of a file, returned `sha256:<hex>`."""
+    """Streaming SHA-256 of a file (with <1 ms SHA256E git-annex symlink fast-path), returned `sha256:<hex>`."""
+    annex = parse_annex_key(path)
+    if annex and annex["algorithm"] == "SHA256":
+        return "sha256:" + annex["digest"]
     h = hashlib.sha256()
     with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(8192), b""):
+        for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return "sha256:" + h.hexdigest()
 
@@ -790,9 +861,15 @@ def capture_command_run(
     provenance_mode: str = "deterministic",
     explicit_run_root: str | None = None,
     manifest_path: str | None = None,
+    backend: str = "auto",
+    container_name: str | None = None,
 ) -> dict:
     """Execute `<command_argv>`, hash script + inputs + outputs, and emit/update
     canonical `derivative` and `run-record` sidecars without manual YAML authoring.
+
+    Supports ``backend="auto"`` (delegates to ``datalad run`` / ``datalad containers-run``
+    when ``workdir/.datalad`` exists and ``datalad`` is installed; otherwise runs natively),
+    ``backend="datalad"`` (fails closed if DataLad is unavailable), and ``backend="native"``.
     """
     from glimmer.tools.sync import _project_root_for, _utc_now_iso, _write_md_sidecar, compute_body_hash, sync_rokb
     from glimmer.tools.validate import iter_sidecar_paths
@@ -801,12 +878,40 @@ def capture_command_run(
         raise ValueError("missing command after `--` (usage: glimmer run [rokb] --experiment <id> -- <command...>)")
     if provenance_mode not in ("deterministic", "stochastic", "agent-inferred"):
         raise ValueError(f"invalid provenance-mode: {provenance_mode}")
+    if backend not in ("auto", "native", "datalad"):
+        raise ValueError(f"invalid backend: {backend} (expected auto, native, or datalad)")
 
     cwd = Path.cwd()
     rokb_dir = Path(rokb).resolve() if rokb else _autodetect_rokb(cwd).resolve()
     if not (rokb_dir / "_glimmer-index.json").is_file():
         raise FileNotFoundError(f"No _glimmer-index.json found in {rokb_dir}")
     workdir = Path(explicit_run_root).resolve() if explicit_run_root else _project_root_for(rokb_dir)
+
+    proj_cfg = _load_project_config(workdir, rokb_dir)
+    if backend == "auto" and bool(proj_cfg.get("require-datalad") or proj_cfg.get("require_datalad")):
+        backend = "datalad"
+
+    is_datalad_ds = (workdir / ".datalad").is_dir()
+    datalad_bin = shutil.which("datalad")
+    if container_name and backend == "native":
+        raise ValueError("--container-name requires the DataLad backend (omit --backend native)")
+    if backend == "datalad" or container_name:
+        if not datalad_bin:
+            raise RuntimeError(
+                "DataLad backend required, but `datalad` is not on PATH. "
+                "Install it with `pip install 'glimmer-rokb[datalad]'` (and `brew install git-annex` / `apt install git-annex`)."
+            )
+        if not is_datalad_ds:
+            raise RuntimeError(
+                f"DataLad backend required, but `{workdir}` is not a DataLad dataset (missing `.datalad/`). "
+                "Initialize one with `datalad create --force` or pass `--backend native`."
+            )
+        use_datalad = True
+    elif backend == "auto":
+        use_datalad = bool(is_datalad_ds and datalad_bin)
+    else:
+        use_datalad = False
+    repo_head_before = _git_head_sha(workdir) if is_datalad_ds else None
 
     # Index all current sidecars on disk
     by_id: dict[str, tuple[Path, dict, str]] = {}
@@ -902,25 +1007,27 @@ def capture_command_run(
     seen_input_nodes: set[str] = set()
 
     def _register_file_input(fpath: Path, explicit_node: str | None = None) -> None:
-        fpath_res = fpath.resolve()
+        raw_path = Path(fpath)
+        annex_info = parse_annex_key(raw_path)
+        fpath_res = raw_path.resolve() if raw_path.exists() else raw_path
         try:
-            rel = fpath_res.relative_to(workdir).as_posix()
+            rel = raw_path.absolute().relative_to(workdir).as_posix() if annex_info else fpath_res.relative_to(workdir).as_posix()
         except ValueError:
-            rel = str(fpath_res)
+            rel = str(raw_path if annex_info else fpath_res)
         nid = explicit_node or by_rel_path.get(rel)
         if not nid:
-            nid = f"dataset-{_slug(fpath_res.stem)}"
+            nid = f"dataset-{_slug(raw_path.stem)}"
             if nid in by_id and by_id[nid][1].get("type") not in ("dataset", "derivative"):
                 nid = f"dataset-{_slug(rel)}"
             if nid not in by_id:
                 d_dir = rokb_dir / "datasets"
                 d_dir.mkdir(parents=True, exist_ok=True)
                 d_path = d_dir / f"{nid}.md"
-                d_body = f"\n# {fpath_res.name}\n\nPinned input dataset at `{rel}`.\n"
+                d_body = f"\n# {raw_path.name}\n\nPinned input dataset at `{rel}`.\n"
                 d_fm = {
                     "id": nid,
                     "type": "dataset",
-                    "name": fpath_res.name,
+                    "name": raw_path.name,
                     "created": now_iso,
                     "modified": now_iso,
                     "datalad-relative-path": rel,
@@ -935,27 +1042,38 @@ def capture_command_run(
                 by_rel_path[rel] = nid
         if nid not in seen_input_nodes:
             seen_input_nodes.add(nid)
-            input_pins.append({
+            pin_entry: dict = {
                 "node": nid,
                 "path": rel,
-                "sha256": sha256_file(fpath_res),
-            })
+            }
+            if annex_info:
+                pin_entry["datalad-annex-key"] = annex_info["key"]
+                if annex_info["algorithm"] == "SHA256":
+                    pin_entry["sha256"] = "sha256:" + annex_info["digest"]
+                elif raw_path.is_file():
+                    pin_entry["sha256"] = sha256_file(raw_path)
+            else:
+                pin_entry["sha256"] = sha256_file(fpath_res)
+                if repo_head_before and _is_git_regular_blob(workdir, repo_head_before, rel):
+                    pin_entry["datalad-commit-sha"] = repo_head_before
+            input_pins.append(pin_entry)
 
     for spec in (input_specs or []):
         if "=" in spec and spec.split("=", 1)[0] in by_id:
             nid_part, path_part = spec.split("=", 1)
-            fp = (workdir / path_part).resolve()
-            if not fp.is_file():
+            fp = workdir / path_part
+            if not (fp.is_file() or parse_annex_key(fp)):
                 raise FileNotFoundError(f"Input file not found: {path_part}")
             _register_file_input(fp, explicit_node=nid_part)
         elif spec in by_id:
             n_path, n_fm, _ = by_id[spec]
             rel_hint = n_fm.get("output-path") or n_fm.get("datalad-relative-path")
-            fp = (workdir / rel_hint).resolve() if rel_hint and (workdir / rel_hint).is_file() else n_path.resolve()
+            cand_fp = (workdir / rel_hint) if rel_hint else None
+            fp = cand_fp if (cand_fp and (cand_fp.is_file() or parse_annex_key(cand_fp))) else n_path.resolve()
             _register_file_input(fp, explicit_node=spec)
         else:
-            fp = (workdir / spec).resolve()
-            if not fp.is_file():
+            fp = workdir / spec
+            if not (fp.is_file() or parse_annex_key(fp)):
                 raise FileNotFoundError(f"Input `{spec}` is neither an indexed node ID nor an existing file under {workdir}")
             _register_file_input(fp)
 
@@ -993,13 +1111,45 @@ def capture_command_run(
         for p in all_declared_outs
     }
 
-    proc = subprocess.run(command_argv, cwd=workdir, capture_output=True, text=True)
-    if proc.stdout:
-        sys.stdout.write(proc.stdout)
-    if proc.stderr:
-        sys.stderr.write(proc.stderr)
-    if proc.returncode != 0:
-        raise RuntimeError(f"Command failed with exit code {proc.returncode}: {shlex.join(command_argv)}")
+    datalad_run_commit: str | None = None
+    if use_datalad:
+        exp_short_msg = _slug(experiment_id.replace("experiment-", "").replace("exp-", ""))
+        dl_msg = run_name or f"glimmer: {exp_short_msg}"
+        if container_name:
+            exec_argv = [datalad_bin, "containers-run", "-d", str(workdir), "-n", container_name, "-m", dl_msg, "--explicit"]
+            resolved_via = f"datalad containers-run ({container_name})"
+        else:
+            exec_argv = [datalad_bin, "run", "-d", str(workdir), "-m", dl_msg, "--explicit"]
+            resolved_via = "datalad run (glimmer capture wrapper)"
+        for pin in input_pins:
+            rel_in = pin.get("path")
+            if rel_in and not Path(rel_in).is_absolute():
+                exec_argv += ["--input", rel_in]
+        for out_decl in all_declared_outs:
+            try:
+                exec_argv += ["--output", out_decl.relative_to(workdir).as_posix()]
+            except ValueError:
+                pass
+        exec_argv += ["--"] + list(command_argv)
+        proc = subprocess.run(exec_argv, cwd=workdir, capture_output=True, text=True)
+        if proc.stdout:
+            sys.stdout.write(proc.stdout)
+        if proc.stderr:
+            sys.stderr.write(proc.stderr)
+        if proc.returncode != 0:
+            raise RuntimeError(f"DataLad execution failed with exit code {proc.returncode}: {shlex.join(exec_argv)}")
+        datalad_run_commit = _git_head_sha(workdir)
+        prov_engine = "datalad-containers-run" if container_name else "datalad-run"
+    else:
+        resolved_via = "glimmer run capture wrapper (host subprocess)"
+        prov_engine = "glimmer-native"
+        proc = subprocess.run(command_argv, cwd=workdir, capture_output=True, text=True)
+        if proc.stdout:
+            sys.stdout.write(proc.stdout)
+        if proc.stderr:
+            sys.stderr.write(proc.stderr)
+        if proc.returncode != 0:
+            raise RuntimeError(f"Command failed with exit code {proc.returncode}: {shlex.join(command_argv)}")
 
     # Detect produced or refreshed output files
     produced_files: list[Path] = []
@@ -1121,8 +1271,10 @@ def capture_command_run(
         "runner-version": RUNNER_VERSION,
         "environment": {
             "container-digest": None,
-            "resolved-via": "glimmer run capture wrapper (host subprocess)",
-            "pinned": False,
+            "resolved-via": resolved_via,
+            "provenance-engine": prov_engine,
+            "datalad-run-commit": datalad_run_commit,
+            "pinned": bool(use_datalad),
             "standards-bypassed": False,
         },
         "outputs-checked": outputs_checked,
@@ -1173,6 +1325,9 @@ def capture_command_run(
     if script_sha_hex:
         rr_fm["workflow-definition-sha"] = script_sha_hex
     rr_fm["provenance-mode"] = provenance_mode
+    rr_fm["provenance-engine"] = prov_engine
+    if datalad_run_commit:
+        rr_fm["datalad-run-commit"] = datalad_run_commit
     rr_fm["status"] = "executed"
     rr_fm["inputs"] = input_pins
     rr_fm["outputs"] = output_pins
@@ -1211,6 +1366,8 @@ def capture_command_run(
         "run-record": resolved_run_id,
         "experiment": experiment_id,
         "method": resolved_method_id,
+        "provenance-engine": prov_engine,
+        "datalad-run-commit": datalad_run_commit,
         "inputs": input_pins,
         "outputs": output_pins,
         "attempts": len(prior_attempts),
@@ -1230,7 +1387,7 @@ def _main_capture(raw_argv: list[str]) -> int:
 
     ap = argparse.ArgumentParser(
         prog="glimmer run",
-        description="Zero-YAML execution wrapper: run a command, compute SHA-256 pins, and emit/update run-record + derivative nodes.",
+        description="Zero-YAML execution wrapper: run a command (native or DataLad-backed), compute SHA-256/annex pins, and emit/update run-record + derivative nodes.",
     )
     ap.add_argument("rokb", nargs="?", default=None, help="optional path to RO-KB (auto-detected if omitted)")
     ap.add_argument("--experiment", "-e", required=True, help="canonical experiment node ID")
@@ -1240,6 +1397,8 @@ def _main_capture(raw_argv: list[str]) -> int:
     ap.add_argument("--id", dest="run_id", default=None, help="explicit run-record node ID")
     ap.add_argument("--name", dest="run_name", default=None, help="human-readable run title")
     ap.add_argument("--provenance-mode", choices=["deterministic", "stochastic", "agent-inferred"], default="deterministic")
+    ap.add_argument("--backend", choices=["auto", "native", "datalad"], default="auto", help="execution backend: auto (datalad when available in a .datalad repo), native, or datalad (fail closed)")
+    ap.add_argument("--container-name", default=None, help="registered DataLad container name (invokes `datalad containers-run`)")
     ap.add_argument("--run-root", default=None, help="explicit project working directory")
     ap.add_argument("--manifest", default=None, help="optional provenance manifest JSON output path")
     ap.add_argument("--json", action="store_true", dest="as_json", help="emit JSON receipt")
@@ -1258,6 +1417,8 @@ def _main_capture(raw_argv: list[str]) -> int:
             provenance_mode=args.provenance_mode,
             explicit_run_root=args.run_root,
             manifest_path=args.manifest,
+            backend=args.backend,
+            container_name=args.container_name,
         )
     except (ValueError, KeyError, FileNotFoundError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -1266,7 +1427,9 @@ def _main_capture(raw_argv: list[str]) -> int:
     if args.as_json:
         print(json.dumps(res, indent=2))
     else:
-        print(f"  ▶ {res['run-record']}: executed (attempt #{res['attempts']})")
+        print(f"  ▶ {res['run-record']}: executed via {res['provenance-engine']} (attempt #{res['attempts']})")
+        if res.get("datalad-run-commit"):
+            print(f"    datalad:    commit {res['datalad-run-commit'][:12]}")
         print(f"    experiment: {res['experiment']} | method: {res['method']}")
         for o in res["outputs"]:
             print(f"    output:     {o['node']} -> {o['output-path']} ({o['expected-hash'][:19]}...)")
