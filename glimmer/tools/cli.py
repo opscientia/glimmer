@@ -78,6 +78,11 @@ def cmd_import_zotero(extra_argv):
     _forward_module(zotero_main, extra_argv)
 
 
+def cmd_worker(extra_argv):
+    from glimmer.tools.worker import main as worker_main
+    _forward_module(worker_main, extra_argv)
+
+
 def _run_args(args, mode):
     argv = [args.rokb, args.node_id, "--mode", mode]
     if args.manifest:      argv += ["--manifest", args.manifest]
@@ -173,6 +178,9 @@ def main(argv=None):
         if cmd == "import-zotero":
             cmd_import_zotero(raw_argv[1:])
             return
+        if cmd == "worker":
+            cmd_worker(raw_argv[1:])
+            return
         if cmd == "run" and any(tok in ("--experiment", "-e") or tok.startswith("--experiment=") for tok in raw_argv[1:]):
             from glimmer.tools.run import _main_capture
             _forward_module(_main_capture, raw_argv[1:])
@@ -202,6 +210,7 @@ def main(argv=None):
     sub.add_parser("amend", help="scaffold a dated amendment record for an evolving method node")
     sub.add_parser("migrate-references", help="tag or convert external publication nodes (dry-run by default)")
     sub.add_parser("import-zotero", help="import Zotero CSL-JSON, BibTeX (.bib), or Zotero API collections as reference nodes")
+    sub.add_parser("worker", help="enroll and run an isolated container compute worker (--network=none + Ed25519/WaaP signed receipts)")
     sub.add_parser("install-skill", help="install the packaged Glimmer Agent Skill into a project or user home")
 
     p = sub.add_parser("validate", help="validate a Glimmer RO-KB against the schema")
