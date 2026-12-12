@@ -55,12 +55,18 @@ Execute reproducible analyses without manual YAML authoring, and audit all 7 epi
 
 ```sh
 glimmer add <rokb> --type experiment --name "<Experiment Title>"
+glimmer import openneuro <rokb> ds004798 --sync
+glimmer import dandi <rokb> 000623 --sync
 glimmer import-zotero <rokb> library.json --concept <concept-id> --stance supports
-glimmer run <rokb> --experiment <exp-id> -- python analysis/run_model.py
+glimmer doctor --env --require-datalad
+glimmer run <rokb> --experiment <exp-id> --backend auto -- python analysis/run_model.py
+glimmer worker join --hub https://glimmer.science --waap 0xYOUR_WAAP_ADDRESS
 glimmer sync <rokb>
 glimmer doctor <rokb> --strict
 ```
 
+- `glimmer import openneuro|dandi|catalog` indexes canonical DataLad-native BIDS and NWB archives directly from official OpenNeuro GraphQL and DANDI REST APIs with zero bytes downloaded; `glimmer doctor --env` verifies DataLad/`git-annex`/container readiness (`<1 ms` zero-download `SHA256E` symlink checks).
+- `glimmer worker join|daemon|run-once|verify-receipt` enrolls an isolated `--network=none` container compute node (Docker, Podman, or Apptainer) with local `0o600` Ed25519 receipt signing and optional WaaP EVM binding.
 - `glimmer import-zotero` ingests Zotero CSL-JSON, Zotero REST API v3 JSON, BibTeX (`.bib`), or live `--user` / `--group` Zotero collections into deduplicated `type: reference` nodes with optional epistemic stance edges.
 
 - `glimmer add` checks for semantically overlapping `concept`/`experiment` nodes before minting duplicates and enforces strict lifecycle transitions (`experiment` updated in place; `derivative` supersession requires `--superseded-by`).
