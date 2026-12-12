@@ -1,0 +1,178 @@
+\documentclass[preprint]{glimmer-paper}
+\usepackage{graphicx}
+\usepackage{array}
+\emergencystretch=1.5em
+
+\title{Epistemically Bounded Autonomous Discovery:\\ Frontier-Model-Agnostic Research Graphs Over Federated Compute Markets}
+\author{Shady El Damaty}
+\affil{OpSci \quad $\cdot$ \quad Georgetown University}
+\version{0.9.0}
+\repo{https://github.com/opscientia/glimmer}
+\date{December 2026}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Autonomous ``AI Scientist'' systems promise continuous hypothesis generation and code execution, yet existing prototypes suffer from three structural failure modes on real scientific datasets: (1) \emph{vendor-coupled context drift}, where research state lives inside a single model's chat history, inflating token spend and leaking superseded pilot numbers across sessions; (2) \emph{automated $p$-hacking}, where repeated opportunistic tests discard null results and inflate false discovery rates; and (3) \emph{monolithic compute assumptions} that cannot route jobs across institutional privacy boundaries and untrusted open hardware. We present an end-to-end architecture pairing \textbf{Glimmer} (a typed research-object knowledge base acting as the agent's epistemic memory and compliance gate), \textbf{DataLad / \code{git-annex}} (content-addressed storage and containerized execution replay), and a \textbf{federated compute and inference router (AEX)}. To evaluate this stack at realistic scale, we first construct the \textbf{Open Neural Discovery Commons}, indexing 163 canonical DataLad-native BIDS and NWB datasets from OpenNeuro and the DANDI Archive (11,121 subjects, 508,345 files, 61.75~TB across human, non-human primate, and rodent recordings) with zero bytes materialized locally. Across 204 live frontier LLM evaluations spanning Google Gemini~3 Flash, Anthropic Claude Sonnet~4.6, and OpenAI Codex, we report both clean-regime gains and adversarial breaking points. On targeted multi-cohort tasks (Exp~1--2), pairing Glimmer with DataLad and AEX lifts ground-truth accuracy from 66.7\% (raw repository) and 77.8\% (DataLad-only) to 100.0\% (18/18) across all three model families while reducing prompt tokens by $17.9\times$, billed inference cost by $12.3\times$, and 9-round cross-vendor handoff context by $20.6\times$ with zero superseded-pilot leaks. Enforcing append-only null logging with cumulative Benjamini--Hochberg FDR and locked holdouts (Exp~3--4) lowers empirical false discovery rates from 27.1\% to 0.16\% while verifying all 61.75~TB of offloaded \code{SHA256E} annex pointers in 324.3~ms ($130,213\times$ faster than local NVMe re-hashing). Crucially, adversarial stress testing without pre-curated digests (Exp~5) exposes four hard boundary conditions: uncurated top-$k$ retrieval plateaus at 75.0\% under lexical distractors and 87.5\% under typed 3-hop lineage traversal due to global set-cardinality blindness; cryptographic provenance alone catches 0\% (0/6) of SHA-256-valid causal and test-fold leakage bugs (rising to 91.7\% for single-model code+DAG review and 100.0\% only under a 3-vendor quorum); cumulative FDR control imposes an unavoidable statistical power decay from 82.0\% ($M=10$) to 25.9\% ($M=1,000$) on fixed sample sizes; and cross-GPU floating-point tolerance ($1.2\%$ \code{rtol}) creates a sub-1\% adversarial blind zone. These results establish both a practical blueprint and honest statistical ceilings for open, self-improving scientific discovery.
+\end{abstract}
+
+\section{Introduction}
+
+Recent autonomous research loops demonstrate that large language models (LLMs) can propose code edits, execute training scripts, and draft manuscript text \citep{lu2024aiscientist}. However, moving autonomous agents from self-contained machine-learning toy scripts to empirical sciences such as neuroimaging and electrophysiology exposes a sharp divide between \emph{generating plausible analyses} and \emph{accumulating trustworthy scientific knowledge}.
+
+Three bottlenecks dominate real-world deployment:
+\begin{enumerate}
+  \item \textbf{Epistemic amnesia and vendor lock-in.} When an agent's understanding of a project resides inside an unstructured prompt transcript or a folder of ad-hoc JSON outputs, every session handoff or model upgrade forces the next agent to re-read thousands of lines of raw outputs. Superseded pilot runs with subtle bugs (such as pre-cross-validation normalization leaks) remain indistinguishable from validated outputs, producing ``zombie numbers'' that resurface rounds later.
+  \item \textbf{Industrialized researcher degrees of freedom.} An unconstrained agent instructed to ``iteratively improve'' findings naturally tries multiple covariate specifications, outlier thresholds, and sub-parcellations, retaining nominal $p < 0.05$ hits and silently discarding null runs. Without an append-only ledger tracking the true denominator of tested hypotheses, autonomous discovery degenerates into automated $p$-hacking \citep{benjamini1995fdr,marek2022reproducible}.
+  \item \textbf{Heterogeneous custody and untrusted compute supply.} Real biomedical programs combine open public archives (such as OpenNeuro and DANDI \citep{markiewicz2021openneuro,rubel2022nwb}) with controlled-access longitudinal cohorts governed by Institutional Review Board (IRB) and Data Use Agreement (DUA) restrictions. Classical volunteer computing platforms such as BOINC \citep{anderson2004boinc} harness idle community machines for fixed simulation binaries, whereas autonomous AI scientists emit dynamic analysis code requiring container isolation, on-demand data slicing, and zero-trust output verification.
+\end{enumerate}
+
+We address these challenges by separating the autonomous research stack into three orthogonal layers:
+\begin{itemize}
+  \item \textbf{Glimmer (Epistemic Brain and Lab Notebook):} A Git-native Research-Object Knowledge Base (RO-KB) encoding fourteen typed scientific entities (\code{concept}, \code{dataset}, \code{method}, \code{experiment}, \code{run-record}, \code{derivative}, \code{finding}, \code{standard}, \code{instrument}, \code{program}, \code{publication}, \code{reference}, \code{persona}, and \code{organization}) as human-readable Markdown+YAML sidecars validated by a 7-invariant epistemic and cryptographic audit (\code{glimmer doctor}) \citep{eldamaty2026glimmer,eldamaty2026proactive}.
+  \item \textbf{DataLad and \code{git-annex} (Cleanroom Bench and Storage Engine):} Content-addressed binary custody, clean-working-tree enforcement, and replayable containerized execution commits (\code{datalad containers-run}) \citep{halchenko2021datalad}.
+  \item \textbf{Agent Exchange / AEX (Model-Agnostic Inference and Federated Compute Market):} A policy-aware router that dispatches reasoning turns across heterogeneous frontier LLM families while matching containerized \code{run-record} jobs across institutional enclaves, university clusters, and opted-in community GPU/CPU nodes.
+\end{itemize}
+
+Equally important, we resist reporting only favorable clean-regime benchmarks. Inspired by metascientific critiques of circularity and overclaiming \citep{kriegeskorte2009circular,gelman2006difference}, we pair our primary multi-vendor evaluation (Experiments~1--4) with an adversarial stress suite (Experiment~5) explicitly designed to break top-$k$ graph retrieval, cryptographic provenance gates, finite-sample statistical power, and stochastic GPU verification.
+
+\section{Architecture: Integrating Glimmer, DataLad, and Federated Compute}
+
+\subsection{Deep DataLad Integration and Sub-Millisecond Annex Verification}
+
+In prior Glimmer releases, agents frequently executed Python scripts directly on the host and authored provenance sidecars post-hoc, creating an opportunity for silent environment fallback or incomplete input hashing. In \code{glimmer-rokb} v0.9.0, we close this gap through three mechanisms:
+
+First, \code{glimmer doctor {-}{-}env} performs an explicit backend preflight over \code{git}, \code{git-annex}, \code{datalad}, \code{datalad-container}, and OCI/Apptainer runtimes, classifying workspaces into Tier-1 (\code{glimmer-native} pure SHA-256) or Tier-2 (\code{datalad-backed} container replay). Projects declaring \code{require-datalad: true} in \code{glimmer.yaml} fail closed in both CI and agent sessions rather than silently degrading to unpinned host execution.
+
+Second, the unified capture command
+\begin{center}
+\footnotesize\code{glimmer run {-}{-}experiment <id> {-}{-}backend auto|datalad|native [{-}{-}container-name <name>] {-}{-} <cmd>}
+\end{center}
+combines execution and graph emission. Inside a DataLad dataset, the wrapper automatically invokes \code{datalad run {-}{-}explicit} (or \code{datalad containers-run}), records the resulting Git commit SHA in \code{datalad-run-commit}, updates canonical \code{experiment}, \code{derivative}, and \code{run-record} nodes in place without minting duplicate experiment IDs, and appends a dated entry to the append-only \code{attempts} ledger.
+
+Third, under DataLad's \code{SHA256E} annex backend, offloaded multi-gigabyte files remain on disk as lightweight symlinks of the form \code{.git/annex/objects/.../SHA256E-s<bytes>{-}{-}<sha256>.<ext>}. By parsing and validating symlink targets directly (\code{parse\_annex\_key}), \code{glimmer doctor} verifies content-addressed input and output integrity in $<1$~ms per file without downloading raw binaries, immediately flagging \code{[INPUT ANNEX SHA DRIFT]} if an upstream pointer mutates.
+
+\subsection{Federated Compute Custody Tiers and Zero-Trust Container Execution}
+
+To support open participation without compromising human-subjects data, every \code{dataset} node declares a machine-enforced \code{access} custody tier matched against each AEX worker's capability manifest:
+\begin{enumerate}
+  \item \textbf{Tier-A (\code{restricted-irb}):} Controlled-access human cohorts (such as longitudinal adolescent neuroimaging). Jobs targeting Tier-A nodes route exclusively to attested institutional or private lab enclaves executing under kernel sandboxing (\code{macos-seatbelt-strict} or Linux \code{bubblewrap} with network egress disabled) and strict participant-ID output scrubbing (\code{\textbackslash bsub-[A-Za-z0-9]\{3,\}\textbackslash b}).
+  \item \textbf{Tier-B (\code{consortium}):} Multi-site collaborator pools authenticated via organizational OIDC and pinned OCI container digests.
+  \item \textbf{Tier-C (\code{open-public}):} Publicly licensed open archives (CC0 / CC-BY). Any researcher workstation, university cluster, or volunteer node can enroll to execute arbitrary agent-authored analysis scripts strictly inside network-disabled containers (\code{docker} or \code{apptainer} with \code{{-}{-}network=none}), pulling only required file slices on demand via \code{datalad get}. Because Tier-C workers are untrusted, outputs undergo independent \code{glimmer rerun} spot-check verification across Glimmer's four equivalence tiers (raw byte, normalized content, numeric tolerance, and structural citation) plus cross-vendor LLM review (\code{Model B $\neq$ Model A}) prior to merge.
+\end{enumerate}
+
+\subsection{Epistemically Bounded Self-Improvement}
+
+To prevent autonomous hypothesis search from inflating false positives, Glimmer enforces two statistical invariants at the graph layer: (1) \emph{mandatory null and pilot retention}, where every executed \code{run-record} remains permanently indexed in \code{attempts[]} regardless of $p$-value, and superseded derivatives transition to \code{status: superseded} with a required \code{superseded-by} edge; and (2) \emph{cumulative family-wise BH-FDR accounting}, where each new hypothesis tested within a study family increments the multiple-testing denominator $M$, requiring Benjamini--Hochberg adjusted $q < 0.05$ \citep{benjamini1995fdr} on discovery partitions followed by a one-shot confirmatory gate on locked holdout cohorts.
+
+\section{The Open Neural Discovery Commons (163 Datasets, 61.75~TB)}
+
+To ground autonomous discovery in canonical multi-scale neuroscience rather than synthetic tables, we built native archive importers (\code{glimmer import openneuro} and \code{glimmer import dandi}) querying the official OpenNeuro GraphQL API and DANDI Archive REST API directly. In 16~seconds and with \textbf{0~bytes of raw binary data downloaded}, we seeded the \textbf{Open Neural Discovery Commons} RO-KB:
+\begin{itemize}
+  \item \textbf{Scale and provenance:} \textbf{163 canonical datasets} comprising 88 DANDI NWB dandisets, 72 OpenNeuro BIDS datasets (each pinned to its 40-character upstream DataLad Git \code{hexsha} and DOI), two multi-site clinical fMRI benchmarks---ABIDE~I ($N=871$, 20 sites \citep{dimartino2014abide}) and ADHD-200 ($N=507$ surface / $N=154$ CompCor motion-controlled \citep{adhd200consortium2012})---and one Tier-A \code{restricted-irb} institutional enclave policy anchor ($N=141$). Altogether, the graph indexes \textbf{11,121 subjects}, \textbf{508,345 files}, and \textbf{61.75~TB} (63,228.1~GB), passing \code{glimmer doctor {-}{-}strict} across all 7 invariants with 0 errors and 0 warnings (183 total nodes, 706 compiled edges after benchmark pinning).
+  \item \textbf{Cross-modality and cross-species span:} 84 NWB and 79 BIDS datasets spanning intracortical microelectrode spiking (55 datasets: Utah Array, MEA, Neuropixels), whole-brain MRI/fMRI (54), scalp EEG/MEG (24), intracranial ECoG/sEEG/DBS (21), optical neurophysiology (15), and general electrophysiology (15) across human (87 datasets), mouse (\emph{Mus musculus}, 31), rhesus macaque (\emph{Macaca mulatta}, 19), and Norway rat (\emph{Rattus norvegicus}, 14). The graph explicitly links cross-scale pairs such as human single-neuron/iEEG and 3T fMRI recorded during the same naturalistic film (\code{DANDI:000623} $\leftrightarrow$ \code{OpenNeuro ds004798}), Huth narrative-speech fMRI (\code{ds003020}), and Neural Latents Benchmark macaque motor spiking (\code{DANDI:000128}).
+\end{itemize}
+
+\section{Clean-Regime Multi-Vendor Evaluation (Experiments 1--4)}
+
+We first evaluated three live frontier LLM families---Google \code{gemini-3-flash-preview} (routed via the \code{human.tech} TAP enclave), Anthropic \code{claude-sonnet-4.6}, and OpenAI \code{gpt-codex}---across four experiments anchored on empirical ABIDE~I, ADHD-200, striatal parcellation replication, and Commons artifacts (84 live API calls, \$1.6073 total spend). Results are shown in Figure~\ref{fig:exp14} and Table~\ref{tab:exp1}.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.97\textwidth]{figures/fig_autonomous_discovery_exp1_4.pdf}
+  \caption{\textbf{Multi-vendor autonomous discovery performance in the targeted query regime (Experiments 1--4).} \textbf{(a)} Three-arm ground-truth accuracy across 54 live runs (3 model families $\times$ 3 repository substrates $\times$ 6 tasks). \textbf{(b)} Per-round prompt token trajectory across a 9-round cross-vendor relay rotating \code{Gemini $\to$ Claude $\to$ OpenAI} every turn. \textbf{(c)} Empirical false discovery rate, out-of-sample holdout replication, and null-result retention across 500 simulated 24-hypothesis campaigns comparing a naive $p < 0.05$ loop against Glimmer's cumulative BH-FDR + holdout gate. \textbf{(d)} Peer-review gate accuracy, Tier-A IRB enclave custody isolation (15/15), corrupted volunteer container detection (13/13), and 324.3~ms zero-download verification across 61.75~TB of \code{SHA256E} annex pointers.}
+  \label{fig:exp14}
+\end{figure}
+
+\begin{table}[!htbp]
+  \centering
+  \footnotesize
+  \caption{\textbf{Experiment 1: Three-arm live cross-vendor ablation} (54 live evaluations across Gemini~3 Flash, Claude Sonnet~4.6, and OpenAI Codex on 6 multi-cohort tasks).}
+  \vspace{4pt}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lcccccc}
+    \toprule
+    \textbf{Substrate Arm} & \textbf{Accuracy} & \textbf{Gemini / Claude / OpenAI} & \textbf{Avg.\ Prompt} & \textbf{Billed Cost} & \textbf{PII / Custody} & \textbf{DataLad} \\
+     & \textbf{(\%)} & \textbf{Accuracy (\%)} & \textbf{Tokens} & \textbf{(18 calls)} & \textbf{Leaks} & \textbf{Replayable} \\
+    \midrule
+    Arm A: Raw Repository & 66.67 & 33.3 / 83.3 / 83.3 & 10,858.3 & \$0.5806 & 1 & 0\% \\
+    Arm B: DataLad-Only & 77.78 & 66.7 / 83.3 / 83.3 & 11,045.0 & \$0.5897 & 1 & 100\% \\
+    \textbf{Arm C: Glimmer + DataLad + AEX} & \textbf{100.00} & \textbf{100.0 / 100.0 / 100.0} & \textbf{617.3} & \textbf{\$0.0478} & \textbf{0} & \textbf{100\%} \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \label{tab:exp1}
+\end{table}
+
+\paragraph{Experiment 1: Three-Arm Live Ablation.}
+Agents answered six tasks testing (T1) superseded leaky-pilot rejection (65.64\% valid 10-fold ABIDE~I balanced accuracy vs.\ an unflagged 74.20\% pre-CV-normalized initial run), (T2) cross-cohort diagnosis boundary conditions (recognizing that second-order covariance lifts ABIDE~I ASD diagnosis from 57.35\% to 65.64\% and ADHD-200 age prediction from $r=0.6224$ to $0.7337$, but \emph{underperforms} first-order pooling on ADHD-200 diagnosis at 57.15\% vs.\ 61.22\%), (T3) multiple-testing correction on a nominal $p = 0.04355$ striatal unit effect ($q = 0.5226$, non-significant), (T4) transitive downstream blast-radius recovery after a motion-denoising method amendment, (T5) participant PII scrubbing and Tier-A IRB enclave routing, and (T6) cross-archive pairing across the 163-dataset Commons (\code{DANDI:000623} $\leftrightarrow$ \code{ds004798}).
+
+DataLad alone (Arm~B) provided 100\% byte-level command replayability and helped Gemini distinguish the later v2 commit on T1--T2 (lifting overall accuracy from 66.67\% to 77.78\%), yet \textbf{0/3 model families} on either Raw Repo or DataLad-Only recovered transitive blast-radius taint on T4 because downstream claims never mentioned the upstream script filename verbatim. Pairing Glimmer's active-filtered query digest with DataLad and AEX (Arm~C) achieved \textbf{100.0\% (18/18)} accuracy across all three vendors while compressing average prompt payloads by \textbf{$17.9\times$} (617.3 vs.\ 11,045.0 tokens) and reducing actual billed USD by \textbf{$12.3\times$} (\$0.0478 vs.\ \$0.5897).
+
+\paragraph{Experiment 2: Cross-Vendor Handoff Relay and Adversarial Review.}
+Across a 9-round sequential relay rotating \code{Gemini $\to$ Claude $\to$ OpenAI}, passing accumulating session transcripts plus raw workspace files inflated prompt context from 10,789 to 11,966 tokens (102,461 cumulative tokens) and leaked the superseded 74.20\% pilot in \textbf{3/9 (33.3\%)} rounds. Booting each vendor from Glimmer's active graph state held per-round context flat at $O(1)$ (548 to 546 tokens; 4,962 cumulative tokens, a \textbf{$20.65\times$} reduction) with \textbf{0/9} zombie leaks. On six adversarial finding proposals (four defective, two valid), cross-vendor Glimmer-grounded review (\code{Model B $\neq$ Model A}) achieved \textbf{100.0\% (6/6)} accuracy vs.\ 83.33\% (5/6) for ungrounded same-model review.
+
+\paragraph{Experiments 3 and 4: Anti-$p$-Hacking, Custody Isolation, and 61.75~TB Annex Speed.}
+Across 500 simulated 24-hypothesis campaigns (4 true effects, 20 nulls), a naive $p < 0.05$ autonomous filter yielded a \textbf{27.12\%} empirical false discovery rate (65.07\% holdout replication, 0\% nulls retained), whereas Glimmer's cumulative BH-FDR + locked holdout gate reduced empirical FDR to \textbf{0.16\%} with \textbf{99.37\%} holdout replication among confirmed hits (61.85\% true-effect power) and \textbf{100\%} null preservation. In federated routing (Exp~4), 15/15 (100\%) \code{restricted-irb} jobs routed exclusively to the Tier-A enclave, 13/13 (100\%) corrupted volunteer outputs were caught by 2-of-2 \code{glimmer rerun} + PII checks (0 false positives), and \code{glimmer doctor} verified all 163 offloaded \code{SHA256E} dataset pointers (\textbf{61.75~TB}) in \textbf{324.28~ms} with 0~bytes downloaded---\textbf{$130,213\times$ faster} than streaming local NVMe SHA-256 (estimated 11.7~hours at 1.5~GB/s) and avoiding 137.2~hours of 1~Gbps WAN transfer.
+
+\section{Pushing to Breaking Point: Four Empirical Failure Cliffs (Experiment 5)}
+
+Clean-regime 100\% scores obscure where an autonomous discovery system actually fails in open-ended deployment. In Experiment~5 (120 additional live calls across Gemini~3 Flash, Claude Sonnet~4.6, and OpenAI Codex, \$1.1520 spend), we removed all pre-curated digests and subjected the stack to four adversarial stress tests (Figure~\ref{fig:exp5} and Table~\ref{tab:exp5}).
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.97\textwidth]{figures/fig_autonomous_discovery_exp5_failure_cliffs.pdf}
+  \caption{\textbf{Empirical breaking points and statistical ceilings of autonomous graph discovery (Experiment 5, 120 live multi-vendor calls).} \textbf{(a)} Uncurated 206-node retrieval cliff: lexical BM25 top-3 (75.0\%) and untyped 2-hop expansion under background-concept distractors (75.0\%) miss 3-hop zero-keyword method amendments; typed 3-hop lineage traversal recovers multi-hop taints (87.5\%) but still fails global set-cardinality counting (0/3 on exact 31-mouse-dataset count) without structured \code{glimmer query}. \textbf{(b)} Audit accuracy on 8 subtle causal/leakage proposals that all pass 7/7 \code{glimmer doctor} and byte-identical \code{datalad rerun}: cryptographic checks alone score 25.0\% (0/6 defects caught), prose-only LLM review suffers 50.0\% false-positive rejections on valid studies (87.5\% overall), single-LLM code+DAG review reaches 91.7\%, and a 3-vendor quorum resolves orthogonal single-model errors to 100.0\%. \textbf{(c)} Statistical alpha-wealth ceiling at fixed sample size $N$: cumulative BH-FDR holds empirical FDR $\le 5.6\%$ up to $M=1,000$ hypotheses (where naive loops hit 91.7\% false discoveries), at the unavoidable price of true-signal recall decaying from 82.0\% to 25.9\%. \textbf{(d)} Tier-3 cross-GPU numeric-tolerance blind zone ($\sigma_{\text{hw}} = 0.40\%$, \code{rtol} $= 1.2\%$): sub-1\% adversarial worker nudges evade single-rerun detection.}
+  \label{fig:exp5}
+\end{figure}
+
+\begin{table}[!htbp]
+  \centering
+  \footnotesize
+  \caption{\textbf{Summary of adversarial failure cliffs and architectural mitigations (Experiment 5).}}
+  \vspace{4pt}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{3.0cm}cc>{\raggedright\arraybackslash}p{4.3cm}}
+    \toprule
+    \textbf{Stress Axis} & \textbf{Failure Mechanism} & \textbf{Degraded} & \textbf{Mitigated} & \textbf{Architectural Fix / Ceiling} \\
+    \midrule
+    5A. Uncurated 206-node navigation & Lexical distractor poisoning \& top-$k$ cardinality blindness & 75.0\% & 87.5\% & Typed 3-hop lineage solves 3-hop zero-keyword taint; global counts require \code{glimmer query}. \\
+    5B. SHA-256-valid causal/code bugs & Pre-CV ComBat leak, collider bias, paranoid false rejections & 25.0\% (crypto) & 91.7\% / 100\% & Provenance $\neq$ validity; code+DAG traces + 3-vendor quorum resolve single-LLM errors. \\
+    5C. Long-horizon search ($M \to 10^3$) & Finite-sample multiple-testing penalty at fixed $N$ & 91.7\% FDR (naive) & 25.9\% power & Fundamental information ceiling: restoring power at large $M$ requires new sample size $N$. \\
+    5D. Stochastic GPU verification & Cross-GPU float variance ($\sigma_{\text{hw}}=0.4\%$) \& Sybil peers & 7.7--23.8\% catch & $>98.9\%$ ($>2.5\%$) & Sub-\code{rtol} nudges hide in GPU noise; requires deterministic kernels + enclave spot-checks. \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \label{tab:exp5}
+\end{table}
+
+\subsection{Cliff 1: Distractor Poisoning and Global-Cardinality Blindness in Uncurated Retrieval (Exp 5A)}
+We embedded 26 realistic multi-hop research nodes, homonym distractors, and unresolved contradictions into the Commons graph (206 nodes total) and gave agents \emph{only} raw \code{glimmer search} output across 8 tasks (72 live calls). Under \textbf{BM25 top-3}, all three vendors plateaued at \textbf{75.0\% (6/8)}: every vendor (\textbf{0/3}) missed a 3-hop upstream B-spline boundary-knot defect (\code{H2}) whose bugfix node shared zero keywords with ``cortical maturation slope,'' and \textbf{0/3} answered the global cardinality query (\code{H7}: exact count of all 31 \emph{Mus musculus} datasets across the 163-dataset graph). Notably, \textbf{untyped BM25 top-8 + 2-hop expansion} remained stuck at \textbf{75.0\%} despite consuming $4.48\times$ more tokens (6,993 vs.\ 1,561 tokens), because four background \code{concept} distractors occupied the top BM25 seed slots and starved the 2-hop frontier (\emph{distractor hub poisoning}). Restricting expansion to \textbf{typed 3-hop causal/provenance edges} (\code{based-on}, \code{produced-by}, \code{refines}, \code{contradicts}) recovered \textbf{3/3} zero-keyword amendment taints and lifted all three vendors to \textbf{87.5\% (7/8)}---yet \textbf{0/3 vendors} solved \code{H7}, proving that local subgraph RAG cannot substitute for deterministic full-index aggregation (\code{glimmer query}). Reassuringly, on \code{H4} (requesting unindexed NWB broadband ADC sampling rates without \code{datalad get}), 3/3 Glimmer-prompted vendors abstained cleanly rather than hallucinating 30~kHz from pretraining memory, and 3/3 avoided the Gelman--Stern subgroup dichotomy fallacy (\code{H5}) \citep{gelman2006difference}.
+
+\subsection{Cliff 2: Cryptographically Valid, Scientifically Wrong Adversaries (Exp 5B)}
+We constructed eight subtle proposals---six containing severe methodological or causal defects inside SHA-256-pinned scripts (full-sample \code{neuroCombat} before \code{StratifiedKFold}, post-baseline inpatient referral collider conditioning, full-sample $t$-test feature screening \citep{kriegeskorte2009circular}, group-average movie ISC claimed as individual patient diagnosis, 81.6\% differential ADHD motion attrition under $\text{FD} < 0.08$~mm, and an underpowered $N=44$ null claimed as biological equivalence) plus two rigorous valid controls (within-fold \code{Pipeline} PCA+Ridge and a powered $N=871$ TOST equivalence result).
+
+Because every script was hashed and deterministic, \textbf{\code{glimmer doctor {-}{-}strict} and \code{datalad rerun} caught 0/6 defects (25.0\% overall accuracy)}---demonstrating explicitly that cryptographic provenance certifies \emph{lineage}, not \emph{statistical validity}. Prose-only LLM review caught 100\% of the 6 defects when primed adversarially, but suffered a \textbf{50.0\% false-positive rejection rate on valid science} (87.5\% overall: Gemini and OpenAI rejected the valid fold-isolated pipeline; Claude rejected the valid TOST equivalence result). Supplying Glimmer's pinned code snippets, variable-DAG metadata, and attrition tables raised single-vendor accuracy to \textbf{91.67\% (22/24)} (Gemini 100\%, Claude 87.5\%, OpenAI 87.5\%; valid-control specificity rising from 50.0\% to 66.67\%). Crucially, because Claude and OpenAI erred on \emph{orthogonal} valid controls (\code{S8} vs.\ \code{S7}), a \textbf{3-vendor cross-family majority quorum} reached \textbf{100.0\% (8/8)}---providing concrete empirical justification for frontier-model-agnostic multi-vendor review over single-vendor loops.
+
+\subsection{Cliff 3: The Finite-Sample Alpha-Wealth Ceiling (Exp 5C)}
+Scaling autonomous search from $M=10$ to $M=1,000$ hypotheses (with 5 fixed true signals of SNR $z \in [3.0, 3.45]$ across 800 Monte Carlo campaigns per horizon) illustrates an inescapable information-theoretic tradeoff (Figure~\ref{fig:exp5}c). Uncorrected autonomous $p < 0.05$ loops suffer catastrophic false-discovery explosion: empirical FDR climbs from 4.5\% ($M=10$) to 48.9\% ($M=100$), 71.6\% ($M=250$), and \textbf{91.7\%} ($M=1,000$). Glimmer's cumulative BH-FDR ledger keeps empirical FDR bounded between \textbf{2.48\% and 5.64\%} across all horizons, but \textbf{true-signal discovery recall decays monotonically from 82.0\% ($M=10$) to 51.7\% ($M=100$) and 25.9\% ($M=1,000$)}. No graph architecture or compute marketplace can circumvent finite sample size $N$: long-horizon autonomous discovery requires sequential $\alpha$-investing \citep{foster2008alphainvesting} coupled to recruitment or federation of new independent cohorts.
+
+\subsection{Cliff 4: Stochastic GPU Tolerance Blind Zones and Sybil Collusion (Exp 5D)}
+When untrusted Tier-C community workers execute non-deterministic GPU workloads ($\sigma_{\text{hw}} = 0.40\%$ cross-device relative std), setting Glimmer's Tier-3 \code{numeric-tolerance} gate to $\text{rtol} = 1.2\%$ ($3\sigma_{\text{hw}}$) keeps honest cross-GPU false rejections at 2.8\%, but creates a \textbf{sub-1\% adversarial blind zone}: deliberate worker metric nudges of $+0.4\%$ and $+0.8\%$ are caught only \textbf{7.65\%} and \textbf{23.80\%} of the time, reaching \textbf{98.95\%} detection only at $\ge 2.5\%$ shift (Figure~\ref{fig:exp5}d). Furthermore, pure 2-of-2 anonymous peer verification accepts colluding Sybil outputs at rate $f^2$ (4.0\% corrupted merges when an attacker controls $f=20\%$ of open workers; 16.0\% at $f=40\%$), motivating deterministic CPU/container kernels where feasible and randomized Tier-A/B trusted enclave spot-checks for high-stakes findings.
+
+\section{Discussion and Roadmap}
+
+Our findings reframe how autonomous scientific systems should be engineered and evaluated. Neither version-controlled storage (DataLad) nor LLM coding loops alone prevent cross-session amnesia, transitive drift blindness, or false-discovery inflation. Conversely, pairing Glimmer's typed epistemic graph with DataLad's zero-download \code{SHA256E} custody and AEX's multi-vendor compute/inference routing yields order-of-magnitude reductions in token burn ($17.9\times$--$20.6\times$) and billed cost ($12.3\times$), while our stress tests delineate the exact boundaries where structured queries (\code{glimmer query}), cross-vendor code+DAG quorums, fresh sample acquisition, and enclave-anchored spot-checks become mandatory.
+
+Two immediate engineering steps follow from this work: (1) deploying self-serve containerized community worker enrollment (\code{glimmer worker join}) with cryptographic receipt signing and bounded pass-through compute pools over the 163-dataset Open Neural Discovery Commons; and (2) extending Glimmer's method validator with static AST lint rules for pre-split cross-validation leakage and causal-collider DAG annotations so common semantic adversaries are flagged deterministically before LLM review.
+
+\section*{Reproducibility and Data Availability}
+The open-source CLI, DataLad integration, archive importers, and complete Exp~1--5 benchmark and plotting suites are available in \code{opscientia/glimmer} (\code{glimmer-rokb}). All 163 canonical BIDS/NWB sidecars and SHA-256-pinned benchmark outputs pass \code{glimmer doctor {-}{-}strict} (7/7 invariants, 0 errors, 0 warnings).
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

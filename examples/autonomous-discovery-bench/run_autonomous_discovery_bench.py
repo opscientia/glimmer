@@ -156,13 +156,15 @@ def call_frontier_llm(vendor: str, system_prompt: str, user_prompt: str, *, max_
                 "/opt/homebrew/bin/codex",
                 "exec",
                 "--skip-git-repo-check",
+                "-c",
+                'model_reasoning_effort="low"',
                 "--json",
                 combined,
             ],
             cwd="/tmp",
             capture_output=True,
             text=True,
-            timeout=75,
+            timeout=95,
         )
         if rc.returncode != 0:
             raise RuntimeError(f"Codex CLI failed: {rc.stderr[:300]}")

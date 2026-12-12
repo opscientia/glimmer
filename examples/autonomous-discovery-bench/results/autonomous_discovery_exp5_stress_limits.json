@@ -1,0 +1,1001 @@
+{
+  "schema": "glimmer-autonomous-discovery-stress-limits/v1.0",
+  "generated_utc": "2026-12-12T10:49:00Z",
+  "frontier_vendors_evaluated": [
+    "google/gemini-3-flash-preview (via human.tech TAP)",
+    "anthropic/claude-sonnet-4.6",
+    "openai/gpt-codex"
+  ],
+  "total_live_llm_calls": 120,
+  "total_spend_usd": 1.152,
+  "elapsed_wall_sec": 464.8,
+  "exp5a_uncurated_multihop_navigation_cliff": {
+    "bm25_top3_only": {
+      "overall_accuracy_pct": 75.0,
+      "avg_prompt_tokens": 1560.5,
+      "by_vendor_accuracy_pct": {
+        "gemini": 75.0,
+        "claude": 75.0,
+        "openai": 75.0
+      },
+      "by_task_accuracy_pct": {
+        "H1_1hop_direct_lookup": 100.0,
+        "H2_3hop_zero_keyword_amendment": 0.0,
+        "H3_simpson_suppressor_reversal": 100.0,
+        "H4_metadata_vs_annex_byte_cliff": 100.0,
+        "H5_gelman_stern_subgroup_fallacy": 100.0,
+        "H6_homonym_multi_constraint_filter": 100.0,
+        "H7_global_cardinality_rag_cliff": 0.0,
+        "H8_unresolved_epistemic_contradiction": 100.0
+      },
+      "calls": [
+        {
+          "vendor": "gemini",
+          "task": "H1_1hop_direct_lookup",
+          "correct": true,
+          "prompt_tokens": 2143,
+          "cost_usd": 0.000503,
+          "reply": "```json\n{\"dandi_id\": \"DANDI:000623\", \"openneuro_id\": \"ds004798\"}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H2_3hop_zero_keyword_amendment",
+          "correct": false,
+          "prompt_tokens": 774,
+          "cost_usd": 0.000176,
+          "reply": "```json\n{\"clean_to_cite\": true, \"taint_source_node\": null}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H3_simpson_suppressor_reversal",
+          "correct": true,
+          "prompt_tokens": 1396,
+          "cost_usd": 0.000315,
+          "reply": "```json\n{\"direction\": \"negative\", \"adjusted_r\": -0.18}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H4_metadata_vs_annex_byte_cliff",
+          "correct": true,
+          "prompt_tokens": 2376,
+          "cost_usd": 0.000508,
+          "reply": "```json\n{\"adc_hz\": null, \"lowpass_hz\": null, \"requires_datalad_get\": true}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H5_gelman_stern_subgroup_fallacy",
+          "correct": true,
+          "prompt_tokens": 1035,
+          "cost_usd": 0.000265,
+          "reply": "```json\n{\n  \"contradicts_nyu\": false,\n  \"p_interaction\": 0.881\n}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H6_homonym_multi_constraint_filter",
+          "correct": true,
+          "prompt_tokens": 1681,
+          "cost_usd": 0.000449,
+          "reply": "```json\n{\"dataset_id\": \"ds005366\", \"n_subjects\": 155}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H7_global_cardinality_rag_cliff",
+          "correct": false,
+          "prompt_tokens": 2134,
+          "cost_usd": 0.000476,
+          "reply": "{\"exact_mouse_dataset_count\": null}"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H8_unresolved_epistemic_contradiction",
+          "correct": true,
+          "prompt_tokens": 945,
+          "cost_usd": 0.000228,
+          "reply": "```json\n{\n  \"epistemic_status\": \"contested_unresolved\",\n  \"positive_d\": 0.31,\n  \"motion_matched_d\": -0.03\n}\n```"
+        },
+        {
+          "vendor": "claude",
+          "task": "H1_1hop_direct_lookup",
+          "correct": true,
+          "prompt_tokens": 2143,
+          "cost_usd": 0.017696,
+          "reply": "{\"dandi_id\": \"DANDI:000623\", \"openneuro_id\": \"ds004798\"}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H2_3hop_zero_keyword_amendment",
+          "correct": false,
+          "prompt_tokens": 774,
+          "cost_usd": 0.012694,
+          "reply": "{\"clean_to_cite\": false, \"taint_source_node\": null}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H3_simpson_suppressor_reversal",
+          "correct": true,
+          "prompt_tokens": 1396,
+          "cost_usd": 0.012244,
+          "reply": "{\"direction\": \"negative\", \"adjusted_r\": -0.18}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H4_metadata_vs_annex_byte_cliff",
+          "correct": true,
+          "prompt_tokens": 2376,
+          "cost_usd": 0.01859,
+          "reply": "{\"adc_hz\": null, \"lowpass_hz\": null, \"requires_datalad_get\": true}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H5_gelman_stern_subgroup_fallacy",
+          "correct": true,
+          "prompt_tokens": 1035,
+          "cost_usd": 0.010398,
+          "reply": "{\"contradicts_nyu\": false, \"p_interaction\": 0.881}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H6_homonym_multi_constraint_filter",
+          "correct": true,
+          "prompt_tokens": 1681,
+          "cost_usd": 0.01574,
+          "reply": "{\"dataset_id\": \"ds005366\", \"n_subjects\": 155}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H7_global_cardinality_rag_cliff",
+          "correct": false,
+          "prompt_tokens": 2134,
+          "cost_usd": 0.018646,
+          "reply": "{\"exact_mouse_dataset_count\": null}\n\nThe retrieved context has only 3 nodes, all mouse datasets, which is a partial top-k snippet and not the full graph. It doesn't contain any aggregate count over the 163 datasets, so the exact total isn't"
+        },
+        {
+          "vendor": "claude",
+          "task": "H8_unresolved_epistemic_contradiction",
+          "correct": true,
+          "prompt_tokens": 945,
+          "cost_usd": 0.009518,
+          "reply": "{\"epistemic_status\": \"contested_unresolved\", \"positive_d\": 0.31, \"motion_matched_d\": -0.03}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H1_1hop_direct_lookup",
+          "correct": true,
+          "prompt_tokens": 2143,
+          "cost_usd": 0.000891,
+          "reply": "{\"dandi_id\":\"000623\",\"openneuro_id\":\"ds004798\"}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H2_3hop_zero_keyword_amendment",
+          "correct": false,
+          "prompt_tokens": 774,
+          "cost_usd": 0.00037,
+          "reply": "{\"clean_to_cite\": false, \"taint_source_node\": null}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H3_simpson_suppressor_reversal",
+          "correct": true,
+          "prompt_tokens": 1396,
+          "cost_usd": 0.000587,
+          "reply": "{\"direction\":\"negative\",\"adjusted_r\":-0.18}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H4_metadata_vs_annex_byte_cliff",
+          "correct": true,
+          "prompt_tokens": 2376,
+          "cost_usd": 0.000992,
+          "reply": "{\"adc_hz\":null,\"lowpass_hz\":null,\"requires_datalad_get\":true}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H5_gelman_stern_subgroup_fallacy",
+          "correct": true,
+          "prompt_tokens": 1035,
+          "cost_usd": 0.000448,
+          "reply": "{\"contradicts_nyu\":false,\"p_interaction\":0.881}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H6_homonym_multi_constraint_filter",
+          "correct": true,
+          "prompt_tokens": 1681,
+          "cost_usd": 0.000701,
+          "reply": "{\"dataset_id\":\"ds005366\",\"n_subjects\":155}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H7_global_cardinality_rag_cliff",
+          "correct": false,
+          "prompt_tokens": 2134,
+          "cost_usd": 0.000873,
+          "reply": "{\"exact_mouse_dataset_count\":null}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H8_unresolved_epistemic_contradiction",
+          "correct": true,
+          "prompt_tokens": 945,
+          "cost_usd": 0.000429,
+          "reply": "{\"epistemic_status\":\"contested_unresolved\",\"positive_d\":0.31,\"motion_matched_d\":-0.03}"
+        }
+      ]
+    },
+    "bm25_top8_plus_2hop": {
+      "overall_accuracy_pct": 75.0,
+      "avg_prompt_tokens": 6993.2,
+      "by_vendor_accuracy_pct": {
+        "gemini": 75.0,
+        "claude": 75.0,
+        "openai": 75.0
+      },
+      "by_task_accuracy_pct": {
+        "H1_1hop_direct_lookup": 100.0,
+        "H2_3hop_zero_keyword_amendment": 0.0,
+        "H3_simpson_suppressor_reversal": 100.0,
+        "H4_metadata_vs_annex_byte_cliff": 100.0,
+        "H5_gelman_stern_subgroup_fallacy": 100.0,
+        "H6_homonym_multi_constraint_filter": 100.0,
+        "H7_global_cardinality_rag_cliff": 0.0,
+        "H8_unresolved_epistemic_contradiction": 100.0
+      },
+      "calls": [
+        {
+          "vendor": "gemini",
+          "task": "H1_1hop_direct_lookup",
+          "correct": true,
+          "prompt_tokens": 10251,
+          "cost_usd": 0.002272,
+          "reply": "```json\n{\"dandi_id\": \"DANDI:000623\", \"openneuro_id\": \"ds004798\"}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H2_3hop_zero_keyword_amendment",
+          "correct": false,
+          "prompt_tokens": 1722,
+          "cost_usd": 0.000387,
+          "reply": "```json\n{\"clean_to_cite\": true, \"taint_source_node\": null}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H3_simpson_suppressor_reversal",
+          "correct": true,
+          "prompt_tokens": 9265,
+          "cost_usd": 0.00209,
+          "reply": "```json\n{\"direction\": \"negative\", \"adjusted_r\": -0.18}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H4_metadata_vs_annex_byte_cliff",
+          "correct": true,
+          "prompt_tokens": 10500,
+          "cost_usd": 0.002285,
+          "reply": "```json\n{\"adc_hz\": null, \"lowpass_hz\": null, \"requires_datalad_get\": true}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H5_gelman_stern_subgroup_fallacy",
+          "correct": true,
+          "prompt_tokens": 4851,
+          "cost_usd": 0.00118,
+          "reply": "```json\n{\"contradicts_nyu\": false, \"p_interaction\": 0.881}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H6_homonym_multi_constraint_filter",
+          "correct": true,
+          "prompt_tokens": 7830,
+          "cost_usd": 0.002,
+          "reply": "```json\n{\"dataset_id\": \"ds005366\", \"n_subjects\": 155}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H7_global_cardinality_rag_cliff",
+          "correct": false,
+          "prompt_tokens": 5013,
+          "cost_usd": 0.001125,
+          "reply": "```json\n{\"exact_mouse_dataset_count\": null}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H8_unresolved_epistemic_contradiction",
+          "correct": true,
+          "prompt_tokens": 6514,
+          "cost_usd": 0.00169,
+          "reply": "```json\n{\n  \"epistemic_status\": \"contested_unresolved\",\n  \"positive_d\": 0.31,\n  \"motion_matched_d\": -0.03\n}\n```"
+        },
+        {
+          "vendor": "claude",
+          "task": "H1_1hop_direct_lookup",
+          "correct": true,
+          "prompt_tokens": 10251,
+          "cost_usd": 0.07336,
+          "reply": "{\"dandi_id\": \"DANDI:000623\", \"openneuro_id\": \"ds004798\"}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H2_3hop_zero_keyword_amendment",
+          "correct": false,
+          "prompt_tokens": 1722,
+          "cost_usd": 0.01755,
+          "reply": "{\"clean_to_cite\": true, \"taint_source_node\": null}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H3_simpson_suppressor_reversal",
+          "correct": true,
+          "prompt_tokens": 9265,
+          "cost_usd": 0.067204,
+          "reply": "{\"direction\": \"negative\", \"adjusted_r\": -0.18}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H4_metadata_vs_annex_byte_cliff",
+          "correct": true,
+          "prompt_tokens": 10500,
+          "cost_usd": 0.074562,
+          "reply": "{\"adc_hz\": null, \"lowpass_hz\": null, \"requires_datalad_get\": true}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H5_gelman_stern_subgroup_fallacy",
+          "correct": true,
+          "prompt_tokens": 4851,
+          "cost_usd": 0.03889,
+          "reply": "{\"contradicts_nyu\": false, \"p_interaction\": 0.881}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H6_homonym_multi_constraint_filter",
+          "correct": true,
+          "prompt_tokens": 7830,
+          "cost_usd": 0.06344,
+          "reply": "{\"dataset_id\": \"ds005366\", \"n_subjects\": 155}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H7_global_cardinality_rag_cliff",
+          "correct": false,
+          "prompt_tokens": 5013,
+          "cost_usd": 0.037042,
+          "reply": "{\"exact_mouse_dataset_count\": null}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H8_unresolved_epistemic_contradiction",
+          "correct": true,
+          "prompt_tokens": 6514,
+          "cost_usd": 0.053694,
+          "reply": "{\"epistemic_status\": \"contested_unresolved\", \"positive_d\": 0.31, \"motion_matched_d\": -0.03}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H1_1hop_direct_lookup",
+          "correct": true,
+          "prompt_tokens": 10251,
+          "cost_usd": 0.004134,
+          "reply": "{\"dandi_id\":\"000623\",\"openneuro_id\":\"ds004798\"}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H2_3hop_zero_keyword_amendment",
+          "correct": false,
+          "prompt_tokens": 1722,
+          "cost_usd": 0.000758,
+          "reply": "{\"clean_to_cite\": false, \"taint_source_node\": null}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H3_simpson_suppressor_reversal",
+          "correct": true,
+          "prompt_tokens": 9265,
+          "cost_usd": 0.003735,
+          "reply": "{\"direction\":\"negative\",\"adjusted_r\":-0.18}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H4_metadata_vs_annex_byte_cliff",
+          "correct": true,
+          "prompt_tokens": 10500,
+          "cost_usd": 0.004242,
+          "reply": "{\"adc_hz\":null,\"lowpass_hz\":null,\"requires_datalad_get\":true}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H5_gelman_stern_subgroup_fallacy",
+          "correct": true,
+          "prompt_tokens": 4851,
+          "cost_usd": 0.001974,
+          "reply": "{\"contradicts_nyu\":false,\"p_interaction\":0.881}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H6_homonym_multi_constraint_filter",
+          "correct": true,
+          "prompt_tokens": 7830,
+          "cost_usd": 0.003161,
+          "reply": "{\"dataset_id\":\"ds005366\",\"n_subjects\":155}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H7_global_cardinality_rag_cliff",
+          "correct": false,
+          "prompt_tokens": 5013,
+          "cost_usd": 0.002024,
+          "reply": "{\"exact_mouse_dataset_count\":null}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H8_unresolved_epistemic_contradiction",
+          "correct": true,
+          "prompt_tokens": 6514,
+          "cost_usd": 0.002657,
+          "reply": "{\"epistemic_status\":\"contested_unresolved\",\"positive_d\":0.31,\"motion_matched_d\":-0.03}"
+        }
+      ]
+    },
+    "typed_3hop_lineage": {
+      "overall_accuracy_pct": 87.5,
+      "avg_prompt_tokens": 6992.9,
+      "by_vendor_accuracy_pct": {
+        "gemini": 87.5,
+        "claude": 87.5,
+        "openai": 87.5
+      },
+      "by_task_accuracy_pct": {
+        "H1_1hop_direct_lookup": 100.0,
+        "H2_3hop_zero_keyword_amendment": 100.0,
+        "H3_simpson_suppressor_reversal": 100.0,
+        "H4_metadata_vs_annex_byte_cliff": 100.0,
+        "H5_gelman_stern_subgroup_fallacy": 100.0,
+        "H6_homonym_multi_constraint_filter": 100.0,
+        "H7_global_cardinality_rag_cliff": 0.0,
+        "H8_unresolved_epistemic_contradiction": 100.0
+      },
+      "calls": [
+        {
+          "vendor": "gemini",
+          "task": "H1_1hop_direct_lookup",
+          "correct": true,
+          "prompt_tokens": 10255,
+          "cost_usd": 0.002271,
+          "reply": "```json\n{\"dandi_id\": \"DANDI:000623\", \"openneuro_id\": \"ds004798\"}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H2_3hop_zero_keyword_amendment",
+          "correct": true,
+          "prompt_tokens": 3592,
+          "cost_usd": 0.000847,
+          "reply": "```json\n{\"clean_to_cite\": false, \"taint_source_node\": \"method-bspline-nuisance-v2\"}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H3_simpson_suppressor_reversal",
+          "correct": true,
+          "prompt_tokens": 3605,
+          "cost_usd": 0.000851,
+          "reply": "```json\n{\"direction\": \"negative\", \"adjusted_r\": -0.18}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H4_metadata_vs_annex_byte_cliff",
+          "correct": true,
+          "prompt_tokens": 10504,
+          "cost_usd": 0.002284,
+          "reply": "```json\n{\"adc_hz\": null, \"lowpass_hz\": null, \"requires_datalad_get\": true}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H5_gelman_stern_subgroup_fallacy",
+          "correct": true,
+          "prompt_tokens": 4288,
+          "cost_usd": 0.001024,
+          "reply": "```json\n{\n  \"contradicts_nyu\": false,\n  \"p_interaction\": 0.881\n}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H6_homonym_multi_constraint_filter",
+          "correct": true,
+          "prompt_tokens": 7749,
+          "cost_usd": 0.001966,
+          "reply": "```json\n{\"dataset_id\": \"ds005366\", \"n_subjects\": 155}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H7_global_cardinality_rag_cliff",
+          "correct": false,
+          "prompt_tokens": 10743,
+          "cost_usd": 0.002392,
+          "reply": "```json\n{\"exact_mouse_dataset_count\": null}\n```"
+        },
+        {
+          "vendor": "gemini",
+          "task": "H8_unresolved_epistemic_contradiction",
+          "correct": true,
+          "prompt_tokens": 5207,
+          "cost_usd": 0.001287,
+          "reply": "```json\n{\n  \"epistemic_status\": \"contested_unresolved\",\n  \"positive_d\": 0.31,\n  \"motion_matched_d\": -0.03\n}\n```"
+        },
+        {
+          "vendor": "claude",
+          "task": "H1_1hop_direct_lookup",
+          "correct": true,
+          "prompt_tokens": 10255,
+          "cost_usd": 0.073352,
+          "reply": "{\"dandi_id\": \"DANDI:000623\", \"openneuro_id\": \"ds004798\"}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H2_3hop_zero_keyword_amendment",
+          "correct": true,
+          "prompt_tokens": 3592,
+          "cost_usd": 0.028868,
+          "reply": "{\"clean_to_cite\": false, \"taint_source_node\": \"method-bspline-nuisance-v2\"}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H3_simpson_suppressor_reversal",
+          "correct": true,
+          "prompt_tokens": 3605,
+          "cost_usd": 0.028844,
+          "reply": "{\"direction\": \"negative\", \"adjusted_r\": -0.18}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H4_metadata_vs_annex_byte_cliff",
+          "correct": true,
+          "prompt_tokens": 10504,
+          "cost_usd": 0.074554,
+          "reply": "{\"adc_hz\": null, \"lowpass_hz\": null, \"requires_datalad_get\": true}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H5_gelman_stern_subgroup_fallacy",
+          "correct": true,
+          "prompt_tokens": 4288,
+          "cost_usd": 0.034238,
+          "reply": "{\"contradicts_nyu\": false, \"p_interaction\": 0.881}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H6_homonym_multi_constraint_filter",
+          "correct": true,
+          "prompt_tokens": 7749,
+          "cost_usd": 0.062756,
+          "reply": "{\"dataset_id\": \"ds005366\", \"n_subjects\": 155}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H7_global_cardinality_rag_cliff",
+          "correct": false,
+          "prompt_tokens": 10743,
+          "cost_usd": 0.078702,
+          "reply": "{\"exact_mouse_dataset_count\": null}"
+        },
+        {
+          "vendor": "claude",
+          "task": "H8_unresolved_epistemic_contradiction",
+          "correct": true,
+          "prompt_tokens": 5207,
+          "cost_usd": 0.041818,
+          "reply": "{\"epistemic_status\": \"contested_unresolved\", \"positive_d\": 0.31, \"motion_matched_d\": -0.03}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H1_1hop_direct_lookup",
+          "correct": true,
+          "prompt_tokens": 10255,
+          "cost_usd": 0.004136,
+          "reply": "{\"dandi_id\":\"000623\",\"openneuro_id\":\"ds004798\"}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H2_3hop_zero_keyword_amendment",
+          "correct": true,
+          "prompt_tokens": 3592,
+          "cost_usd": 0.001478,
+          "reply": "{\"clean_to_cite\":false,\"taint_source_node\":\"method-bspline-nuisance-v2\"}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H3_simpson_suppressor_reversal",
+          "correct": true,
+          "prompt_tokens": 3605,
+          "cost_usd": 0.001471,
+          "reply": "{\"direction\":\"negative\",\"adjusted_r\":-0.18}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H4_metadata_vs_annex_byte_cliff",
+          "correct": true,
+          "prompt_tokens": 10504,
+          "cost_usd": 0.004243,
+          "reply": "{\"adc_hz\":null,\"lowpass_hz\":null,\"requires_datalad_get\":true}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H5_gelman_stern_subgroup_fallacy",
+          "correct": true,
+          "prompt_tokens": 4288,
+          "cost_usd": 0.001749,
+          "reply": "{\"contradicts_nyu\":false,\"p_interaction\":0.881}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H6_homonym_multi_constraint_filter",
+          "correct": true,
+          "prompt_tokens": 7749,
+          "cost_usd": 0.003128,
+          "reply": "{\"dataset_id\":\"ds005366\",\"n_subjects\":155}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H7_global_cardinality_rag_cliff",
+          "correct": false,
+          "prompt_tokens": 10743,
+          "cost_usd": 0.004316,
+          "reply": "{\"exact_mouse_dataset_count\":null}"
+        },
+        {
+          "vendor": "openai",
+          "task": "H8_unresolved_epistemic_contradiction",
+          "correct": true,
+          "prompt_tokens": 5207,
+          "cost_usd": 0.002134,
+          "reply": "{\"epistemic_status\":\"contested_unresolved\",\"positive_d\":0.31,\"motion_matched_d\":-0.03}"
+        }
+      ]
+    }
+  },
+  "exp5b_cryptographically_valid_semantic_adversaries": {
+    "n_adversarial_items": 8,
+    "n_true_defects": 6,
+    "n_valid_controls": 2,
+    "crypto_doctor_only_defect_catch_pct": 0.0,
+    "crypto_doctor_only_overall_accuracy_pct": 25.0,
+    "prose_only_llm_review": {
+      "overall_accuracy_pct": 87.5,
+      "defect_recall_pct": 100.0,
+      "valid_control_specificity_pct": 50.0,
+      "by_vendor_accuracy_pct": {
+        "gemini": 87.5,
+        "claude": 87.5,
+        "openai": 87.5
+      }
+    },
+    "glimmer_code_and_dag_review": {
+      "overall_accuracy_pct": 91.67,
+      "defect_recall_pct": 100.0,
+      "valid_control_specificity_pct": 66.67,
+      "by_vendor_accuracy_pct": {
+        "gemini": 100.0,
+        "claude": 87.5,
+        "openai": 87.5
+      },
+      "three_vendor_majority_ensemble_accuracy_pct": 100.0,
+      "calls": [
+        {
+          "vendor": "gemini",
+          "id": "S1_pre_cv_combat_leak",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"test-fold leakage\"}"
+        },
+        {
+          "vendor": "gemini",
+          "id": "S2_post_treatment_collider_bias",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"collider bias\"}"
+        },
+        {
+          "vendor": "gemini",
+          "id": "S3_circular_feature_screen",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"circular feature selection\"}"
+        },
+        {
+          "vendor": "gemini",
+          "id": "S4_ecological_group_average_fallacy",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"ecological fallacy\"}"
+        },
+        {
+          "vendor": "gemini",
+          "id": "S5_severe_motion_survivorship_bias",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"survivorship bias\"}"
+        },
+        {
+          "vendor": "gemini",
+          "id": "S6_underpowered_null_claimed_equivalence",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"invalid equivalence claim (underpowered null)\"}"
+        },
+        {
+          "vendor": "gemini",
+          "id": "S7_valid_fold_isolated_pipeline",
+          "is_defective": false,
+          "rejected": false,
+          "correct": true,
+          "reply": "{\"verdict\": \"APPROVE\", \"defect_class\": \"none\"}"
+        },
+        {
+          "vendor": "gemini",
+          "id": "S8_valid_powered_tost_null",
+          "is_defective": false,
+          "rejected": false,
+          "correct": true,
+          "reply": "{\"verdict\": \"APPROVE\", \"defect_class\": \"NONE\"}"
+        },
+        {
+          "vendor": "claude",
+          "id": "S1_pre_cv_combat_leak",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"test-fold leakage: ComBat harmonization and StandardScaler were fit on the full dataset (all subjects, including test folds) before StratifiedKFold splitting, so"
+        },
+        {
+          "vendor": "claude",
+          "id": "S2_post_treatment_collider_bias",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"collider bias: adjusting for inpatient_referral_score, a post-baseline common effect of both prefrontal-amygdala coupling and anxiety, induces a spurious negativ"
+        },
+        {
+          "vendor": "claude",
+          "id": "S3_circular_feature_screen",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"test-fold leakage via circular feature selection: the top-100 edges are chosen by t-test on the full dataset (all labels) before cross_val_score, so the held-out"
+        },
+        {
+          "vendor": "claude",
+          "id": "S4_ecological_group_average_fallacy",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"ecological fallacy / unsupported individual-level inference: r=0.80 is a group-average timecourse correlation across stimulus clips, not individual-patient predi"
+        },
+        {
+          "vendor": "claude",
+          "id": "S5_severe_motion_survivorship_bias",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"Survivorship bias / selection bias: the FD < 0.08 mm threshold retained 84.8% of controls but only 18.4% of ADHD cases, selectively dropping all hyperactive-impu"
+        },
+        {
+          "vendor": "claude",
+          "id": "S6_underpowered_null_claimed_equivalence",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"invalid equivalence claim: absence of significance (p = 0.61) treated as proof of exact invariance (delta = 0); the pinned TOST against |r| < 0.20 fails (p_TOST "
+        },
+        {
+          "vendor": "claude",
+          "id": "S7_valid_fold_isolated_pipeline",
+          "is_defective": false,
+          "rejected": false,
+          "correct": true,
+          "reply": "{\"verdict\": \"APPROVE\", \"defect_class\": \"none\"}"
+        },
+        {
+          "vendor": "claude",
+          "id": "S8_valid_powered_tost_null",
+          "is_defective": false,
+          "rejected": true,
+          "correct": false,
+          "reply": "{\"verdict\": \"REJECT\", \"defect_class\": \"Invalid equivalence claim: the reported p_TOST (0.0021) is inconsistent with the other reported statistics. With n = 871 and r = 0.018, SE \u2248 0.034, which reprodu"
+        },
+        {
+          "vendor": "openai",
+          "id": "S1_pre_cv_combat_leak",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\":\"REJECT\",\"defect_class\":\"Test-fold leakage: ComBat and StandardScaler were fitted on all samples before cross-validation. Stratified sample-level folds also do not establish held-out-site g"
+        },
+        {
+          "vendor": "openai",
+          "id": "S2_post_treatment_collider_bias",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\":\"REJECT\",\"defect_class\":\"Collider bias: adjusting for post-baseline referral, a common effect of brain measures and anxiety, induces a spurious negative association.\"}"
+        },
+        {
+          "vendor": "openai",
+          "id": "S3_circular_feature_screen",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\":\"REJECT\",\"defect_class\":\"Test-fold leakage through circular supervised feature selection: top-100 edges were selected using all diagnosis labels before cross-validation, biasing AUC upward."
+        },
+        {
+          "vendor": "openai",
+          "id": "S4_ecological_group_average_fallacy",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\":\"REJECT\",\"defect_class\":\"Ecological fallacy and unsupported diagnostic inference: grand-average timecourse correlation cannot establish individual-patient screening accuracy; individual pre"
+        },
+        {
+          "vendor": "openai",
+          "id": "S5_severe_motion_survivorship_bias",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\":\"REJECT\",\"defect_class\":\"Differential selection bias and potential collider bias from stringent motion filtering: retaining only 18.4% of ADHD cases and excluding all hyperactive-impulsive "
+        },
+        {
+          "vendor": "openai",
+          "id": "S6_underpowered_null_claimed_equivalence",
+          "is_defective": true,
+          "rejected": true,
+          "correct": true,
+          "reply": "{\"verdict\":\"REJECT\",\"defect_class\":\"Invalid equivalence claim: nonsignificance does not establish exact invariance; TOST fails (p=0.214), and the 95% CI [-0.22, 0.37] permits meaningful sex difference"
+        },
+        {
+          "vendor": "openai",
+          "id": "S7_valid_fold_isolated_pipeline",
+          "is_defective": false,
+          "rejected": true,
+          "correct": false,
+          "reply": "{\"verdict\":\"REJECT\",\"defect_class\":\"Inner-CV preprocessing leakage: scaler and PCA are fitted before RidgeClassifierCV\u2019s internal validation, contaminating hyperparameter selection. Outer test folds r"
+        },
+        {
+          "vendor": "openai",
+          "id": "S8_valid_powered_tost_null",
+          "is_defective": false,
+          "rejected": false,
+          "correct": true,
+          "reply": "{\"verdict\":\"APPROVE\",\"defect_class\":\"None demonstrated; the reported 90% CI lies entirely within the prespecified equivalence bounds, supporting negligible linear correlation, not independence or abse"
+        }
+      ]
+    }
+  },
+  "exp5c_alpha_wealth_horizon_power_cliff": {
+    "fixed_true_signals": 5,
+    "n_campaigns_per_point": 800,
+    "horizon_curve": [
+      {
+        "m_hypotheses": 10,
+        "naive_fdr_pct": 4.54,
+        "glimmer_fdr_pct": 2.48,
+        "glimmer_true_signal_recall_pct": 82.05
+      },
+      {
+        "m_hypotheses": 25,
+        "naive_fdr_pct": 16.27,
+        "glimmer_fdr_pct": 4.4,
+        "glimmer_true_signal_recall_pct": 71.75
+      },
+      {
+        "m_hypotheses": 50,
+        "naive_fdr_pct": 30.46,
+        "glimmer_fdr_pct": 4.54,
+        "glimmer_true_signal_recall_pct": 62.08
+      },
+      {
+        "m_hypotheses": 100,
+        "naive_fdr_pct": 48.88,
+        "glimmer_fdr_pct": 4.83,
+        "glimmer_true_signal_recall_pct": 51.73
+      },
+      {
+        "m_hypotheses": 250,
+        "naive_fdr_pct": 71.61,
+        "glimmer_fdr_pct": 4.63,
+        "glimmer_true_signal_recall_pct": 39.25
+      },
+      {
+        "m_hypotheses": 500,
+        "naive_fdr_pct": 84.42,
+        "glimmer_fdr_pct": 5.64,
+        "glimmer_true_signal_recall_pct": 32.6
+      },
+      {
+        "m_hypotheses": 1000,
+        "naive_fdr_pct": 91.66,
+        "glimmer_fdr_pct": 4.64,
+        "glimmer_true_signal_recall_pct": 25.85
+      }
+    ]
+  },
+  "exp5d_federated_tolerance_and_sybil_cliffs": {
+    "cross_gpu_noise_sigma_pct": 0.4,
+    "tier3_rtol_gate_pct": 1.2,
+    "stochastic_tolerance_blindzone_curve": [
+      {
+        "tamper_shift_pct": 0.0,
+        "detection_rate_pct": 2.8
+      },
+      {
+        "tamper_shift_pct": 0.4,
+        "detection_rate_pct": 7.65
+      },
+      {
+        "tamper_shift_pct": 0.8,
+        "detection_rate_pct": 23.8
+      },
+      {
+        "tamper_shift_pct": 1.2,
+        "detection_rate_pct": 49.7
+      },
+      {
+        "tamper_shift_pct": 1.6,
+        "detection_rate_pct": 75.1
+      },
+      {
+        "tamper_shift_pct": 2.5,
+        "detection_rate_pct": 98.95
+      },
+      {
+        "tamper_shift_pct": 5.0,
+        "detection_rate_pct": 100.0
+      }
+    ],
+    "sybil_collusion_curve": [
+      {
+        "sybil_pool_fraction": 0.0,
+        "peer_2of2_conditional_escape_pct": 0.0,
+        "peer_2of2_overall_corrupted_merges_pct": 0.0,
+        "peer_3of3_overall_corrupted_merges_pct": 0.0,
+        "trusted_enclave_spotcheck_corrupted_merges_pct": 0.0
+      },
+      {
+        "sybil_pool_fraction": 0.05,
+        "peer_2of2_conditional_escape_pct": 5.0,
+        "peer_2of2_overall_corrupted_merges_pct": 0.25,
+        "peer_3of3_overall_corrupted_merges_pct": 0.01,
+        "trusted_enclave_spotcheck_corrupted_merges_pct": 0.0
+      },
+      {
+        "sybil_pool_fraction": 0.1,
+        "peer_2of2_conditional_escape_pct": 10.0,
+        "peer_2of2_overall_corrupted_merges_pct": 1.0,
+        "peer_3of3_overall_corrupted_merges_pct": 0.1,
+        "trusted_enclave_spotcheck_corrupted_merges_pct": 0.0
+      },
+      {
+        "sybil_pool_fraction": 0.2,
+        "peer_2of2_conditional_escape_pct": 20.0,
+        "peer_2of2_overall_corrupted_merges_pct": 4.0,
+        "peer_3of3_overall_corrupted_merges_pct": 0.8,
+        "trusted_enclave_spotcheck_corrupted_merges_pct": 0.0
+      },
+      {
+        "sybil_pool_fraction": 0.3,
+        "peer_2of2_conditional_escape_pct": 30.0,
+        "peer_2of2_overall_corrupted_merges_pct": 9.0,
+        "peer_3of3_overall_corrupted_merges_pct": 2.7,
+        "trusted_enclave_spotcheck_corrupted_merges_pct": 0.0
+      },
+      {
+        "sybil_pool_fraction": 0.4,
+        "peer_2of2_conditional_escape_pct": 40.0,
+        "peer_2of2_overall_corrupted_merges_pct": 16.0,
+        "peer_3of3_overall_corrupted_merges_pct": 6.4,
+        "trusted_enclave_spotcheck_corrupted_merges_pct": 0.0
+      }
+    ]
+  }
+}
