@@ -20,9 +20,12 @@ import json
 from pathlib import Path
 import re
 import shlex
+import shutil
+import subprocess
 import sys
 from typing import Any, Optional
 
+from glimmer.tools.run import parse_annex_key, _load_project_config
 from glimmer.tools.sync import (
     _hashes_match,
     _project_root_for,
@@ -55,11 +58,101 @@ DEFAULT_PII_REGEX = r"\bsub-(?:[0-9]{4,}|[A-Za-z][0-9]{3,})\b"
 
 
 def _sha256_hex(path: Path) -> str:
+    annex = parse_annex_key(path)
+    if annex and annex["algorithm"] == "SHA256":
+        return annex["digest"]
     h = hashlib.sha256()
     with path.open("rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _probe_cmd_version(cmd: list[str], timeout: float = 5.0) -> Optional[str]:
+    if not shutil.which(cmd[0]):
+        return None
+    try:
+        rc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        out = (rc.stdout or rc.stderr or "").strip()
+        return out.splitlines()[0].strip() if out else "available"
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def check_environment(project_root: Optional[Path] = None) -> dict[str, Any]:
+    """Inspect local execution & storage backend readiness (`git`, `git-annex`, `datalad`, containers)."""
+    root = Path(project_root).resolve() if project_root else Path.cwd().resolve()
+    git_ver = _probe_cmd_version(["git", "--version"])
+    annex_ver = _probe_cmd_version(["git-annex", "version"])
+    datalad_ver = _probe_cmd_version(["datalad", "--version"])
+    docker_ver = _probe_cmd_version(["docker", "--version"])
+    apptainer_ver = _probe_cmd_version(["apptainer", "--version"]) or _probe_cmd_version(["singularity", "--version"])
+
+    datalad_container_ok = False
+    if datalad_ver:
+        try:
+            rc = subprocess.run(
+                ["datalad", "containers-list", "--help"],
+                capture_output=True, text=True, timeout=5.0,
+            )
+            datalad_container_ok = rc.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            datalad_container_ok = False
+
+    is_git_repo = (root / ".git").exists()
+    is_datalad_ds = (root / ".datalad").is_dir()
+    git_head: Optional[str] = None
+    submodules: dict[str, str] = {}
+    if is_git_repo and git_ver:
+        try:
+            rc = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5.0)
+            if rc.returncode == 0:
+                git_head = rc.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if (root / ".gitmodules").is_file():
+            try:
+                rc = subprocess.run(["git", "-C", str(root), "submodule", "status"], capture_output=True, text=True, timeout=5.0)
+                if rc.returncode == 0:
+                    for line in rc.stdout.splitlines():
+                        parts = line.strip().split()
+                        if len(parts) >= 2:
+                            submodules[parts[1]] = parts[0].lstrip("+-U")
+            except (OSError, subprocess.SubprocessError):
+                pass
+
+    datalad_ready = bool(datalad_ver and annex_ver)
+    tier = "tier-2-datalad-backed" if (datalad_ready and is_datalad_ds) else (
+        "tier-2-datalad-available" if datalad_ready else "tier-1-glimmer-native"
+    )
+    remediation: list[str] = []
+    if not annex_ver:
+        remediation.append("Install git-annex (`brew install git-annex` on macOS or `apt install git-annex` on Debian/Ubuntu).")
+    if not datalad_ver:
+        remediation.append("Install DataLad + container extension (`pip install 'glimmer-rokb[datalad]'`).")
+    elif not datalad_container_ok:
+        remediation.append("Install datalad-container for containerized replay (`pip install datalad-container`).")
+    if datalad_ready and not is_datalad_ds:
+        remediation.append(f"Initialize DataLad in `{root}` (`datalad create --force`) to enable native `datalad run` commits.")
+
+    return {
+        "project-root": str(root),
+        "tier": tier,
+        "datalad-ready": datalad_ready,
+        "is-git-repo": is_git_repo,
+        "is-datalad-dataset": is_datalad_ds,
+        "git-head": git_head,
+        "submodules": submodules,
+        "tools": {
+            "git": git_ver,
+            "git-annex": annex_ver,
+            "datalad": datalad_ver,
+            "datalad-container": datalad_container_ok,
+            "docker": docker_ver,
+            "apptainer": apptainer_ver,
+        },
+        "remediation": remediation,
+    }
 
 
 def _clean_hex(val: Any) -> str:
@@ -76,9 +169,14 @@ def run_doctor(
     project_root: Optional[Path] = None,
     pii_regex: Optional[str] = DEFAULT_PII_REGEX,
     check_analysis_coverage: Optional[bool] = None,
+    require_datalad: bool = False,
+    include_env: bool = False,
 ) -> dict[str, Any]:
     rokb = Path(rokb).resolve()
     proj_root = Path(project_root).resolve() if project_root else _project_root_for(rokb)
+    proj_cfg = _load_project_config(proj_root, rokb)
+    enforce_datalad = bool(require_datalad or proj_cfg.get("require-datalad") or proj_cfg.get("require_datalad"))
+    env_report = check_environment(proj_root) if (include_env or enforce_datalad) else None
     index_path = rokb / "_glimmer-index.json"
 
     violations: list[str] = []
@@ -261,7 +359,15 @@ def run_doctor(
             in_rel = inp.get("path")
             if in_sha and len(in_sha) == 64 and isinstance(in_rel, str) and in_rel.strip():
                 in_fp = (proj_root / in_rel) if not Path(in_rel).is_absolute() else Path(in_rel)
-                if in_fp.is_file():
+                annex = parse_annex_key(in_fp)
+                if annex and annex["algorithm"] == "SHA256":
+                    sha_checked += 1
+                    if annex["digest"] != in_sha:
+                        violations.append(
+                            f"[INPUT ANNEX SHA DRIFT] {nid}: {in_rel} expected={in_sha[:12]} actual={annex['digest'][:12]}"
+                        )
+                        invariant_status["6-live-sha256-and-coverage"] = False
+                elif in_fp.is_file():
                     act = _sha256_hex(in_fp)
                     sha_checked += 1
                     if act != in_sha:
@@ -283,8 +389,16 @@ def run_doctor(
             pinned_outputs.add(Path(op).as_posix())
             fp = (proj_root / op) if not Path(op).is_absolute() else Path(op)
             if fp.is_symlink() and not fp.exists():
-                # Unmaterialized git-annex symlink
-                advisories.append(f"{nid}: annex-offloaded output `{op}` not materialized locally")
+                annex = parse_annex_key(fp)
+                if annex and annex["algorithm"] == "SHA256" and eh and len(eh) == 64 and tier != "normalized-content":
+                    sha_checked += 1
+                    if annex["digest"] != eh:
+                        violations.append(
+                            f"[OUTPUT ANNEX SHA DRIFT] {nid}: {op} expected={eh[:12]} actual={annex['digest'][:12]}"
+                        )
+                        invariant_status["6-live-sha256-and-coverage"] = False
+                else:
+                    advisories.append(f"{nid}: annex-offloaded output `{op}` not materialized locally")
                 continue
             if not fp.is_file():
                 if strict:
@@ -341,8 +455,21 @@ def run_doctor(
                 violations.append(f"[PII LEAK] {rel_p} contains raw participant identifier `{m.group(0)}`")
                 invariant_status["7-pii-firewall"] = False
 
+    if enforce_datalad and env_report is not None:
+        if not env_report["datalad-ready"]:
+            violations.append(
+                "[DATALAD BACKEND UNAVAILABLE] require-datalad is enabled, but `datalad` and/or `git-annex` are missing. "
+                + " ".join(env_report["remediation"])
+            )
+            invariant_status["6-live-sha256-and-coverage"] = False
+        elif not env_report["is-datalad-dataset"]:
+            violations.append(
+                f"[NOT A DATALAD DATASET] require-datalad is enabled, but `{proj_root}` has no `.datalad/` directory."
+            )
+            invariant_status["6-live-sha256-and-coverage"] = False
+
     passed_count = sum(1 for ok in invariant_status.values() if ok)
-    return {
+    out_dict: dict[str, Any] = {
         "rokb": str(rokb),
         "project-root": str(proj_root),
         "passed": len(violations) == 0,
@@ -356,14 +483,36 @@ def run_doctor(
         "violations": violations,
         "advisories": advisories,
     }
+    if env_report is not None:
+        out_dict["environment"] = env_report
+    return out_dict
+
+
+def _print_env_report(env: dict[str, Any]) -> None:
+    tools = env["tools"]
+    print(f"Glimmer Environment ({env['tier']}): {env['project-root']}")
+    print(f"  git:               {tools['git'] or 'MISSING'}")
+    print(f"  git-annex:         {tools['git-annex'] or 'MISSING'}")
+    print(f"  datalad:           {tools['datalad'] or 'MISSING'}")
+    print(f"  datalad-container: {'available' if tools['datalad-container'] else 'MISSING'}")
+    print(f"  containers:        docker={tools['docker'] or 'none'} | apptainer={tools['apptainer'] or 'none'}")
+    print(f"  dataset:           git={env['is-git-repo']} | datalad={env['is-datalad-dataset']} | head={(env['git-head'] or 'none')[:12]}")
+    if env["submodules"]:
+        print(f"  submodules:        {len(env['submodules'])} tracked ({', '.join(sorted(env['submodules'])[:5])})")
+    if env["remediation"]:
+        print("  Remediation:")
+        for r in env["remediation"]:
+            print(f"    -> {r}")
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(
         prog="glimmer doctor",
-        description="Run the 7-invariant epistemic and cryptographic integrity audit on a Glimmer RO-KB.",
+        description="Run the 7-invariant epistemic/cryptographic integrity audit and optional DataLad environment preflight.",
     )
-    ap.add_argument("rokb", help="path to a Glimmer RO-KB directory")
+    ap.add_argument("rokb", nargs="?", default=None, help="path to a Glimmer RO-KB directory (optional with --env)")
+    ap.add_argument("--env", action="store_true", help="inspect git, git-annex, DataLad, and container backend readiness")
+    ap.add_argument("--require-datalad", action="store_true", help="fail closed if DataLad/git-annex or `.datalad/` are unavailable")
     ap.add_argument("--strict", action="store_true", help="treat warnings, missing local outputs, and unpinned analysis JSONs as hard errors")
     ap.add_argument("--project-root", type=Path, default=None, help="explicit project/repo root directory")
     ap.add_argument("--pii-regex", default=DEFAULT_PII_REGEX, help="regex for raw participant PII detection (pass '' to disable)")
@@ -371,17 +520,36 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--json", action="store_true", dest="as_json", help="emit machine-readable JSON")
     args = ap.parse_args(argv)
 
+    if args.rokb is None:
+        if not args.env:
+            ap.error("the following arguments are required: rokb (or pass --env for standalone backend check)")
+        env = check_environment(args.project_root)
+        ok = True
+        if args.require_datalad and not (env["datalad-ready"] and env["is-datalad-dataset"]):
+            ok = False
+        if args.as_json:
+            print(json.dumps({**env, "passed": ok}, indent=2, ensure_ascii=False))
+        else:
+            _print_env_report(env)
+            if not ok:
+                print("FAILED: --require-datalad gate not satisfied.")
+        return 0 if ok else 1
+
     res = run_doctor(
         Path(args.rokb),
         strict=args.strict,
         project_root=args.project_root,
         pii_regex=args.pii_regex or None,
         check_analysis_coverage=args.check_analysis_coverage,
+        require_datalad=args.require_datalad,
+        include_env=args.env,
     )
 
     if args.as_json:
         print(json.dumps(res, indent=2, ensure_ascii=False))
     else:
+        if res.get("environment"):
+            _print_env_report(res["environment"])
         print(
             f"Glimmer Doctor: {res['node-count']} nodes | {res['edge-count']} edges | "
             f"{res['sha256-verified']} SHA-256 pins verified | "

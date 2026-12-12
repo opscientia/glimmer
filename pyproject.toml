@@ -45,6 +45,7 @@ Issues = "https://github.com/opscientia/glimmer/issues"
 Changelog = "https://github.com/opscientia/glimmer/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
+datalad = ["datalad>=1.0", "datalad-container>=1.2"]
 imaging = ["nibabel>=5"]
 figures = ["numpy>=1.24", "matplotlib>=3.7", "networkx>=3"]
 

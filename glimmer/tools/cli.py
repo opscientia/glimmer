@@ -68,6 +68,11 @@ def cmd_doctor(extra_argv):
     _forward_module(doctor_main, extra_argv)
 
 
+def cmd_import(extra_argv):
+    from glimmer.tools.importers import main as import_main
+    _forward_module(import_main, extra_argv)
+
+
 def cmd_import_zotero(extra_argv):
     from glimmer.tools.zotero import main as zotero_main
     _forward_module(zotero_main, extra_argv)
@@ -162,6 +167,9 @@ def main(argv=None):
         if cmd == "doctor":
             cmd_doctor(raw_argv[1:])
             return
+        if cmd == "import":
+            cmd_import(raw_argv[1:])
+            return
         if cmd == "import-zotero":
             cmd_import_zotero(raw_argv[1:])
             return
@@ -186,7 +194,8 @@ def main(argv=None):
     sub.add_parser("search", help="BM25 search over node sidecars and Markdown bodies")
     sub.add_parser("sync", help="refresh body hashes, compile relational edges, rebuild _glimmer-index.json, and validate")
     sub.add_parser("status", help="check hash, index, validation, and draft/artifact drift")
-    sub.add_parser("doctor", help="run the 7-invariant epistemic and cryptographic graph integrity audit")
+    sub.add_parser("doctor", help="run the 7-invariant epistemic and cryptographic graph integrity audit (plus --env DataLad check)")
+    sub.add_parser("import", help="import canonical DataLad-native datasets from OpenNeuro (BIDS) and DANDI Archive (NWB)")
     sub.add_parser("init", help="bootstrap a fresh Glimmer RO-KB (with optional --ci workflow and pre-commit gate)")
     sub.add_parser("add", help="author a canonical node with query-before-mint deduplication and lifecycle checks")
     sub.add_parser("hash", help="print sha256:<hex> for a file")
