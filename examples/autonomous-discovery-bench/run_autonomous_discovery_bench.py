@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Cross-Vendor Autonomous Scientific Discovery Benchmark (Exp 1-4).
 
-Evaluates Glimmer + DataLad + AEX across three live frontier LLM families:
-  1. Google Gemini (`gemini-3-flash-preview` via human.tech TAP enclave)
-  2. Anthropic Claude (`claude-sonnet` via authenticated headless CLI)
-  3. OpenAI GPT/Codex (`codex exec` via authenticated headless CLI)
+Evaluates Glimmer + DataLad + AEX across three live frontier LLM families (separating exact model checkpoint IDs from execution harnesses):
+  1. Google Gemini (`google/gemini-3-flash-preview` via `human.tech` TAP REST forwarder)
+  2. Anthropic Claude (`anthropic/claude-sonnet-5-5` via headless `Claude Code CLI 2.1.337`, `--tools ""`)
+  3. OpenAI GPT (`openai/gpt-6-astra` via headless `OpenAI Codex CLI 0.167.2`, `codex exec --json` in `/tmp`)
 
 Experiments:
   - Exp 1: 3-Arm Live Cross-Vendor Agent Ablation (`Raw Repo` vs. `DataLad-Only` vs. `Glimmer + DataLad + AEX`)
@@ -147,14 +147,23 @@ def call_frontier_llm(vendor: str, system_prompt: str, user_prompt: str, *, max_
         in_tok = int(usage.get("input_tokens") or 0) + est_prompt_tokens
         out_tok = int(usage.get("output_tokens") or max(1, len(text) // 4))
         cost_usd = float(data.get("total_cost_usd") or ((est_prompt_tokens * 3.0 + out_tok * 15.0) / 1_000_000.0))
-        model_id = "anthropic/claude-sonnet-4.6"
+        resolved_claude = next(iter((data.get("modelUsage") or {}).keys()), "claude-sonnet-5-5")
+        model_id = f"anthropic/{resolved_claude}"
 
     elif vendor == "openai":
+        codex_model = "gpt-6-astra"
+        cfg_p = Path.home() / ".codex/config.toml"
+        if cfg_p.is_file():
+            m_cfg = re.search(r'^\s*model\s*=\s*"([^"]+)"', cfg_p.read_text(encoding="utf-8"), flags=re.M)
+            if m_cfg:
+                codex_model = m_cfg.group(1).strip()
         combined = f"SYSTEM: {system_prompt}\n\nUSER:\n{user_prompt}"
         rc = subprocess.run(
             [
                 "/opt/homebrew/bin/codex",
                 "exec",
+                "-m",
+                codex_model,
                 "--skip-git-repo-check",
                 "-c",
                 'model_reasoning_effort="low"',
@@ -185,7 +194,7 @@ def call_frontier_llm(vendor: str, system_prompt: str, user_prompt: str, *, max_
             out_tok = max(1, len(text) // 4)
         # Standardized GPT-4.1-mini / Codex payload token pricing ($0.40 / $1.60 per 1M) for fair payload comparison
         cost_usd = (in_tok * 0.40 + out_tok * 1.60) / 1_000_000.0
-        model_id = "openai/gpt-codex"
+        model_id = f"openai/{codex_model}"
     else:
         raise ValueError(f"Unknown vendor: {vendor}")
 
@@ -921,7 +930,11 @@ def main() -> int:
     summary = {
         "schema": "glimmer-autonomous-discovery-benchmark/v1.0",
         "generated_utc": _utc_now_iso(),
-        "frontier_vendors_evaluated": ["google/gemini-3-flash-preview (via human.tech TAP)", "anthropic/claude-sonnet-4.6", "openai/gpt-codex"],
+        "frontier_vendors_evaluated": [
+            "google/gemini-3-flash-preview (REST API via human.tech TAP)",
+            "anthropic/claude-sonnet-5-5 (via headless Claude Code CLI 2.1.337, --tools '')",
+            "openai/gpt-6-astra (via headless OpenAI Codex CLI 0.167.2, codex exec --json)",
+        ],
         "commons_graph": {
             "datasets": 163,
             "subjects": 11121,

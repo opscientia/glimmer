@@ -2,7 +2,7 @@
 """Exp 5: Adversarial Stress-Test & Failure-Cliff Benchmark for Glimmer + DataLad + AEX.
 
 Pushes autonomous discovery past the regime where Glimmer hits 100% to map four empirical
-breaking points across live Google Gemini 3 Flash (TAP), Anthropic Claude Sonnet 4.6, and OpenAI Codex:
+breaking points across live Google Gemini 3 Flash (`gemini-3-flash-preview` via TAP), Anthropic Claude Sonnet 5.5 (`claude-sonnet-5-5` via Claude Code CLI), and OpenAI GPT-6 Astra (`gpt-6-astra` via OpenAI Codex CLI):
 
   - Exp 5A (Autonomous Graph Navigation Cliff — NO Curated Digest):
       210-node uncurated RO-KB queried ONLY via live `glimmer search` (BM25 top-3) vs.
@@ -799,9 +799,9 @@ def main() -> int:
         "schema": "glimmer-autonomous-discovery-stress-limits/v1.0",
         "generated_utc": _utc_now_iso(),
         "frontier_vendors_evaluated": [
-            "google/gemini-3-flash-preview (via human.tech TAP)",
-            "anthropic/claude-sonnet-4.6",
-            "openai/gpt-codex",
+            "google/gemini-3-flash-preview (REST API via human.tech TAP)",
+            "anthropic/claude-sonnet-5-5 (via headless Claude Code CLI 2.1.337, --tools '')",
+            "openai/gpt-6-astra (via headless OpenAI Codex CLI 0.167.2, codex exec --json)",
         ],
         "total_live_llm_calls": len(base_bench.LLM_CALL_LOG),
         "total_spend_usd": round(base_bench.TOTAL_SPEND_USD, 4),

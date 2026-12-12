@@ -73,8 +73,8 @@ def main() -> int:
     w = 0.23
     vendor_meta = [
         ("gemini", "Gemini 3 Flash", SLATE),
-        ("claude", "Claude Sonnet 4.6", AMBER),
-        ("openai", "OpenAI Codex", BLUE),
+        ("claude", "Claude Sonnet 5.5", AMBER),
+        ("openai", "OpenAI GPT-6 Astra", BLUE),
     ]
     for idx_v, (vk, vlbl, col) in enumerate(vendor_meta):
         vals = [e1[ak]["by_vendor"][vk]["accuracy_pct"] for ak, _ in arms]

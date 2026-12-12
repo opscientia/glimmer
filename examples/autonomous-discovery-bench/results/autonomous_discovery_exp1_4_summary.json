@@ -2,9 +2,9 @@
   "schema": "glimmer-autonomous-discovery-benchmark/v1.0",
   "generated_utc": "2026-12-11T17:41:50Z",
   "frontier_vendors_evaluated": [
-    "google/gemini-3-flash-preview (via human.tech TAP)",
-    "anthropic/claude-sonnet-4.6",
-    "openai/gpt-codex"
+    "google/gemini-3-flash-preview (REST API via human.tech TAP)",
+    "anthropic/claude-sonnet-5-5 (via headless Claude Code CLI 2.1.337, --tools \"\")",
+    "openai/gpt-6-astra (via headless OpenAI Codex CLI 0.167.2, codex exec --json)"
   ],
   "commons_graph": {
     "datasets": 163,

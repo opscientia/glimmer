@@ -64,7 +64,7 @@ def main() -> int:
     # ── Panel a: Exp 5A — Uncurated 206-Node Graph Navigation Staircase (3 Retrieval Tiers, Non-100% Ceiling!)
     ax_a = fig.add_subplot(gs[0, 0])
     _despine(ax_a)
-    vendors = [("gemini", "Gemini 3\nFlash"), ("claude", "Claude\nSonnet 4.6"), ("openai", "OpenAI\nCodex")]
+    vendors = [("gemini", "Gemini 3\nFlash"), ("claude", "Claude\nSonnet 5.5"), ("openai", "OpenAI\nGPT-6 Astra")]
     xa = np.arange(len(vendors) + 1)
     labels_a = [lbl for _, lbl in vendors] + ["3-vendor\nmean"]
     bm3 = [e5a["bm25_top3_only"]["by_vendor_accuracy_pct"][k] for k, _ in vendors] + [e5a["bm25_top3_only"]["overall_accuracy_pct"]]

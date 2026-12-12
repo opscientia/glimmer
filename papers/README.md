@@ -12,8 +12,10 @@ papers/
 ├── glimmer-paper.cls                 # the house document class (the standard)
 ├── 01-knowledge-graph-navigation/    # Paper 1 — the graph layer (through v0.5)
 │   ├── main.tex   refs.bib   Makefile
-└── 02-proactive-provenance/          # Paper 2 — the executable runner (v0.6)
-    ├── main.tex   refs.bib   Makefile
+├── 02-proactive-provenance/          # Paper 2 — the executable runner (v0.6)
+│   ├── main.tex   refs.bib   Makefile
+└── 03-autonomous-discovery/          # Paper 3 — DataLad + AEX federated discovery & stress cliffs (v0.9)
+    ├── main.tex   refs.bib   Makefile   figures/
 ```
 
 Each paper is a self-contained directory with its own `main.tex`, `refs.bib`, and
@@ -41,7 +43,7 @@ The `Makefile` runs `latexmk` with `TEXINPUTS` pointed at the shared class. A fu
 install (with `latexmk` + `bibtex`) is assumed. Build artifacts (`*.pdf`, `*.aux`, …) are
 git-ignored.
 
-## The two papers
+## The three papers
 
 - **01 — Reproducibility as Knowledge Graph Navigation** (through v0.5): the typed
   research-object graph as the contribution; verification framed as a *navigable* property
@@ -49,3 +51,8 @@ git-ignored.
 - **02 — Proactive Provenance** (v0.6): makes the graph *executable* — the `run-record` and
   the node runner that gates inputs, replays the command, and verifies at three tiers. The
   successor that turns navigation into execution.
+- **03 — Epistemically Bounded Autonomous Discovery** (v0.9): pairs Glimmer's epistemic graph
+  with DataLad / `git-annex` zero-download `SHA256E` custody and federated AEX compute/inference
+  routing over the 163-dataset (`61.75 TB`) Open Neural Discovery Commons (`opscientia/open-neural-commons-glimmer`),
+  reporting both clean-regime gains (Exp 1–4) and adversarial breaking points (Exp 5) across
+  Google `gemini-3-flash-preview`, Anthropic `claude-sonnet-5-5`, and OpenAI `gpt-6-astra`.
