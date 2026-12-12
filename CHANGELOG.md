@@ -2,6 +2,20 @@
 
 All notable changes to Glimmer (`glimmer-rokb`) are documented in this file.
 
+## [0.8.2] - 2026-12-12
+
+### Added
+- **Deep DataLad & `git-annex` integration (`glimmer-rokb[datalad]`, `#30`)**:
+  - `glimmer doctor --env`, `--require-datalad`, and project-level `glimmer.yaml` (`require-datalad: true`) fail-closed preflight checks across `git`, `git-annex`, `datalad`, `datalad-container`, and OCI/Apptainer runtimes.
+  - Unified `--backend {auto,datalad,native}` and `--container-name` routing in `glimmer run --experiment <id>`, invoking `datalad run --explicit` / `datalad containers-run` inside DataLad datasets and recording `datalad-run-commit` + append-only `attempts` receipts.
+  - `<1 ms` zero-download `SHA256E` `git-annex` symlink verification (`parse_annex_key`) flagging `[INPUT ANNEX SHA DRIFT]` without downloading multi-GB binaries.
+- **Canonical OpenNeuro & DANDI Archive importers (`glimmer import openneuro|dandi|catalog`, `#30`)**:
+  - Queries official OpenNeuro GraphQL and DANDI REST APIs directly with zero bytes downloaded, seeding schema-valid BIDS and NWB `dataset` sidecars pinned to upstream DataLad 40-char `hexsha` commits and DOIs.
+- **Federated container compute worker CLI (`glimmer worker`, `#31`)**:
+  - `glimmer worker init|join|status|run-once|daemon|verify-receipt`: enrolls isolated `--network=none` container compute nodes (Docker, Podman, Apptainer/Singularity) with pure-stdlib RFC 8032 Ed25519 receipt signing (`0o600` keypair), optional WaaP EVM (`0x...`) reward/identity binding, host-staged `datalad get` slicing, and local `sub-*` PII scrubbing.
+- **Autonomous discovery benchmark & Paper 03 (`examples/autonomous-discovery-bench/`, `papers/03-autonomous-discovery/`, `#30`)**:
+  - Multi-vendor evaluation (`gemini-3-flash-preview`, `claude-sonnet-5-5`, `gpt-6-astra`) covering clean-regime multi-cohort gains (`Exp 1–4`) and adversarial breaking points (`Exp 5`) over the 163-dataset (`61.75 TB`) Open Neural Discovery Commons (`opscientia/open-neural-commons-glimmer`).
+
 ## [0.8.1] - 2026-12-11
 
 ### Added
