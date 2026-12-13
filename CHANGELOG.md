@@ -2,6 +2,15 @@
 
 All notable changes to Glimmer (`glimmer-rokb`) are documented in this file.
 
+## [0.8.3] - 2026-12-13
+
+### Added
+- **Literature-grounded terminology governance (`glimmer doctor` Invariant #8 + `glimmer terms <rokb>`):**
+  - Added first-class optional terminology governance fields to `type: concept` in `frontmatter.yaml`: `canonical-term`, `units`, `literature-sources`, `coined-term-justification`, and `deprecated-aliases`.
+  - Promoted `glimmer doctor` to **8/8 invariants** with `8-terminology-grounding` and a `terminology.hygiene-score` (`0–100`) in JSON output, blocking ungrounded canonical terms (`[UNGROUNDED TERM]`) and flagging any use of `deprecated-aliases` across active findings, derivatives, experiments, and publications (`[DEPRECATED ALIAS]`).
+  - Added `glimmer terms <rokb> [--json]` to list canonical literature-grounded terms, units, grounding citations, and deprecated aliases as a mandatory pre-flight before authoring figures, metrics, or findings.
+  - Updated the packaged `skills/glimmer/SKILL.md` so every fresh `glimmer install-skill` user and AI agent enforces literature-grounded terminology automatically.
+
 ## [0.8.2] - 2026-12-12
 
 ### Added
