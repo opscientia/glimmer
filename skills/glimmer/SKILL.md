@@ -43,6 +43,9 @@ Pass `--graph exports/workspace/graph.json` to query a compiled workspace editio
   - Model the project's own manuscripts, essays, and abstracts as **`type: publication`** (`role: project-output`) with `cites-*` / `aggregates` / `cites-concept` edges.
   - In existing v0.6 graphs that use `type: publication` for external papers, set `role: external-reference` (or run `glimmer migrate-references <rokb> --mode role|type`) instead of fabricating fake `cites-*` edges.
 - **Record *how* evidence relates, not just *that* it relates:** Prefer epistemic stance edges (`supports`, `challenges`, `contradicts`, `overlaps-with`, `extends`, `superseded-by`) alongside `addresses-concept` so downstream readers and agents can distinguish reinforcing precedent from boundary conditions or conflicting evidence.
+- **Terminology & literature grounding (Pre-Flight Rule):** Before naming any new metric, construct, figure axis, or finding, run `glimmer terms <rokb>` to inspect the graph's canonical literature-grounded terms, units, and deprecated aliases.
+  - Reuse established literature terms whenever they exist; register each canonical term as a `type: concept` node carrying `canonical-term`, `units`, `literature-sources` (authoritative DOIs/citations), and optional `deprecated-aliases`.
+  - Never coin an ad-hoc label unless it carries an explicit `coined-term-justification:` explaining why existing literature terminology is insufficient. `glimmer doctor` Invariant #8 blocks ungrounded canonical terms and flags any use of `deprecated-aliases` across active findings, derivatives, experiments, and publications.
 - **Keep `concept-kind` and local profile fields orthogonal:** Always keep core `concept-kind` (`research-question|hypothesis|theme|construct`) as the structural discriminator; use domain-profile fields (`claim-kind`, `evidence-status`, `design-status`) as orthogonal epistemic annotations.
 - **Preserve honesty boundaries:** Never promote proposed studies, drafts, or cited literature into observed findings. Agent-generated `finding`, `derivative`, or `run-record` nodes must carry a grounded `reasoning-trace`.
 - **Keep fast-moving drafts lightweight:** Let working prose iterate freely in `writing/` or scratch notes; register canonical milestones, submitted versions, and reviewed artifacts into the graph and `workspace.json` at milestone boundaries rather than thrashing node hashes on every sentence edit. Record method changes via `glimmer amend <rokb> <method-id> "<reason>"`.
@@ -51,9 +54,10 @@ See [Epistemic Authoring Guide](references/epistemic-authoring.md) for node temp
 
 ## 4. Sync, Run, Validate & Catch Drift
 
-Execute reproducible analyses without manual YAML authoring, and audit all 7 epistemic and cryptographic invariants before finishing edits:
+Execute reproducible analyses without manual YAML authoring, and audit all 8 epistemic, terminology, and cryptographic invariants before finishing edits:
 
 ```sh
+glimmer terms <rokb>
 glimmer add <rokb> --type experiment --name "<Experiment Title>"
 glimmer import openneuro <rokb> ds004798 --sync
 glimmer import dandi <rokb> 000623 --sync
@@ -72,7 +76,7 @@ glimmer doctor <rokb> --strict
 - `glimmer add` checks for semantically overlapping `concept`/`experiment` nodes before minting duplicates and enforces strict lifecycle transitions (`experiment` updated in place; `derivative` supersession requires `--superseded-by`).
 - `glimmer status` surfaces body-hash mismatches, stale `_glimmer-index.json`, schema errors/warnings, and **draft/artifact drift**.
 - `glimmer sync` recomputes body `provenance-hash` values, auto-compiles relational fields (`based-on`, `method`, `inputs`, `outputs`, `experiment`, `superseded-by`) into `edges:`, regenerates `_glimmer-index.json`, and exits `0` when `errors == 0` (`--strict` exits `2` on warnings).
-- `glimmer doctor --strict` enforces all 7 invariants (schema/index freshness, 0 broken edges, 0 orphans, grounded findings, lifecycle discipline, live SHA-256 script/input/output checks, and raw `sub-*` PII firewall).
+- `glimmer doctor --strict` enforces all 8 invariants (schema/index freshness, 0 broken edges, 0 orphans, grounded findings, lifecycle discipline, live SHA-256 script/input/output checks, raw `sub-*` PII firewall, and literature-grounded terminology hygiene).
 
 See [Sync & Drift Guide](references/sync-and-drift.md) for CI checks, migration, and recovery.
 

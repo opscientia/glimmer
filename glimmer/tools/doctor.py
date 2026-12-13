@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Epistemic and cryptographic integrity audit (`glimmer doctor`).
+"""Epistemic and cryptographic integrity audit (`glimmer doctor`) and terminology registry (`glimmer terms`).
 
-Promotes the 7 production graph-integrity invariants into the core CLI:
+Promotes the 8 production graph-integrity invariants into the core CLI:
   1. Schema validity & index freshness (0 schema errors, 0 body-hash mismatches, fresh _glimmer-index.json).
   2. Zero broken internal edges in `_glimmer-index.json`.
   3. Zero 0-degree orphan nodes across core research types (when node-count > 1).
@@ -9,6 +9,7 @@ Promotes the 7 production graph-integrity invariants into the core CLI:
   5. Strict lifecycle discipline (canonical `experiment` nodes never `superseded`; `superseded` derivatives name `superseded-by`).
   6. Live SHA-256 verification of `executed` `run-record` scripts, inputs, and outputs on disk (+ unpinned `analysis/**/*.json` coverage in `--strict`).
   7. Participant PII leak guard (`sub-<ID>` regex across RO-KB sidecars and tracked analysis JSONs).
+  8. Literature-grounded terminology hygiene (every canonical `concept` cites `literature-sources` or states `coined-term-justification`; zero `deprecated-aliases` in active findings/derivatives/experiments/publications).
 """
 
 from __future__ import annotations
@@ -162,6 +163,171 @@ def _clean_hex(val: Any) -> str:
     return s
 
 
+TERMINOLOGY_SCAN_TYPES = {"finding", "derivative", "experiment", "publication"}
+
+
+def _str_list(val: Any) -> list[str]:
+    if isinstance(val, list):
+        return [str(x).strip() for x in val if str(x).strip()]
+    if isinstance(val, str) and val.strip():
+        return [val.strip()]
+    return []
+
+
+def collect_terms(rokb: Path) -> list[dict[str, Any]]:
+    """Return sorted canonical terminology entries declared on `concept` nodes in `rokb`."""
+    rokb = Path(rokb).resolve()
+    entries: list[dict[str, Any]] = []
+    for p in iter_sidecar_paths(rokb):
+        try:
+            fm, _ = read_sidecar(p)
+        except ValueError:
+            continue
+        if fm.get("type") != "concept":
+            continue
+        canonical = str(fm.get("canonical-term") or "").strip()
+        aliases = _str_list(fm.get("deprecated-aliases"))
+        lit_sources = _str_list(fm.get("literature-sources"))
+        coined_just = str(fm.get("coined-term-justification") or "").strip()
+        units = str(fm.get("units") or "").strip()
+        if not canonical and not aliases and not lit_sources and not coined_just:
+            continue
+        cite_edges = [
+            str(e.get("target"))
+            for e in (fm.get("edges") or [])
+            if isinstance(e, dict) and e.get("type") in ("cites", "extends") and e.get("target")
+        ]
+        grounding = (
+            "literature"
+            if (lit_sources or cite_edges)
+            else ("coined-justified" if coined_just else "ungrounded")
+        )
+        entries.append({
+            "id": str(fm.get("id") or p.stem),
+            "name": str(fm.get("name") or ""),
+            "canonical-term": canonical or str(fm.get("name") or ""),
+            "units": units,
+            "grounding": grounding,
+            "literature-sources": lit_sources,
+            "cites-edges": cite_edges,
+            "coined-term-justification": coined_just,
+            "deprecated-aliases": aliases,
+            "path": p.relative_to(rokb).as_posix(),
+        })
+    entries.sort(key=lambda x: x["id"])
+    return entries
+
+
+def _audit_terminology(rokb: Path, sidecars: dict[str, tuple[Path, dict, str]]) -> dict[str, Any]:
+    """Enforce Invariant #8: literature-grounded terminology & deprecated-alias firewall."""
+    violations: list[str] = []
+    canonical_count = 0
+    lit_grounded = 0
+    coined_grounded = 0
+    ungrounded = 0
+    alias_rules: list[tuple[str, re.Pattern[str], str, str]] = []
+
+    for nid, (p, fm, _) in sorted(sidecars.items()):
+        if fm.get("type") != "concept":
+            continue
+        canonical = str(fm.get("canonical-term") or "").strip()
+        lit_sources = _str_list(fm.get("literature-sources"))
+        coined_just = str(fm.get("coined-term-justification") or "").strip()
+        aliases = _str_list(fm.get("deprecated-aliases"))
+        cite_edges = [
+            e for e in (fm.get("edges") or [])
+            if isinstance(e, dict) and e.get("type") in ("cites", "extends") and e.get("target")
+        ]
+
+        if canonical:
+            canonical_count += 1
+            if lit_sources or cite_edges:
+                lit_grounded += 1
+            elif coined_just:
+                coined_grounded += 1
+            else:
+                ungrounded += 1
+                violations.append(
+                    f"[UNGROUNDED TERM] {nid} declares canonical-term `{canonical}` without "
+                    f"`literature-sources` (or `cites` edge) or `coined-term-justification`"
+                )
+
+        target_term = canonical or str(fm.get("name") or nid)
+        for alias in aliases:
+            pat = re.compile(r"\b" + re.escape(alias) + r"\b", re.IGNORECASE)
+            alias_rules.append((alias, pat, target_term, nid))
+
+    alias_hits = 0
+    if alias_rules:
+        for nid, (p, fm, body) in sorted(sidecars.items()):
+            ntype = str(fm.get("type") or "")
+            status = str(fm.get("status") or "").lower()
+            if ntype not in TERMINOLOGY_SCAN_TYPES or status in ("superseded", "archived"):
+                continue
+            searchable = "\n".join([
+                str(fm.get("name") or ""),
+                str(fm.get("summary") or ""),
+                body or "",
+            ])
+            rel_p = p.relative_to(rokb).as_posix()
+            for alias, pat, target_term, concept_id in alias_rules:
+                if pat.search(searchable):
+                    alias_hits += 1
+                    violations.append(
+                        f"[DEPRECATED ALIAS] {rel_p} ({nid}) uses deprecated term `{alias}` — "
+                        f"use canonical term `{target_term}` (defined in {concept_id})"
+                    )
+
+    total_checks = max(1, canonical_count + len(alias_rules))
+    hygiene_score = round(max(0.0, 100.0 * (1.0 - len(violations) / total_checks)), 1) if violations else 100.0
+    return {
+        "violations": violations,
+        "summary": {
+            "canonical-concepts": canonical_count,
+            "literature-grounded": lit_grounded,
+            "coined-justified": coined_grounded,
+            "ungrounded": ungrounded,
+            "deprecated-aliases-tracked": len(alias_rules),
+            "deprecated-alias-hits": alias_hits,
+            "hygiene-score": hygiene_score,
+        },
+    }
+
+
+def main_terms(argv: Optional[list[str]] = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="glimmer terms",
+        description="List canonical literature-grounded terms, units, and deprecated aliases in a Glimmer RO-KB.",
+    )
+    ap.add_argument("rokb", help="path to a Glimmer RO-KB directory")
+    ap.add_argument("--json", action="store_true", dest="as_json", help="emit machine-readable JSON")
+    args = ap.parse_args(argv)
+
+    entries = collect_terms(Path(args.rokb))
+    if args.as_json:
+        print(json.dumps({"rokb": str(Path(args.rokb).resolve()), "count": len(entries), "terms": entries}, indent=2, ensure_ascii=False))
+        return 0
+
+    if not entries:
+        print(f"No canonical terminology concepts declared in {args.rokb}.")
+        print("Tip: add `canonical-term:`, `units:`, `literature-sources:`, and `deprecated-aliases:` to `type: concept` sidecars.")
+        return 0
+
+    print(f"Glimmer Terminology Registry ({len(entries)} canonical concept(s)):")
+    for e in entries:
+        units_str = f" [{e['units']}]" if e["units"] else ""
+        src_count = len(e["literature-sources"]) + len(e["cites-edges"])
+        g_badge = f"literature ({src_count} ref)" if e["grounding"] == "literature" else e["grounding"]
+        print(f"  • {e['canonical-term']}{units_str}  ({e['id']} | {g_badge})")
+        if e["literature-sources"]:
+            print(f"      sources: {', '.join(e['literature-sources'][:3])}")
+        elif e["coined-term-justification"]:
+            print(f"      coined-justification: {e['coined-term-justification']}")
+        if e["deprecated-aliases"]:
+            print(f"      deprecated-aliases: {', '.join(e['deprecated-aliases'])}")
+    return 0
+
+
 def run_doctor(
     rokb: Path,
     *,
@@ -189,6 +355,7 @@ def run_doctor(
         "5-lifecycle-discipline": True,
         "6-live-sha256-and-coverage": True,
         "7-pii-firewall": True,
+        "8-terminology-grounding": True,
     }
 
     if not index_path.is_file():
@@ -200,7 +367,7 @@ def run_doctor(
             "project-root": str(proj_root),
             "passed": False,
             "invariants-passed": 0,
-            "invariants-total": 7,
+            "invariants-total": 8,
             "invariants": invariant_status,
             "node-count": 0,
             "edge-count": 0,
@@ -468,6 +635,12 @@ def run_doctor(
             )
             invariant_status["6-live-sha256-and-coverage"] = False
 
+    # Invariant 8: Literature-grounded terminology hygiene
+    term_report = _audit_terminology(rokb, sidecars)
+    for tv in term_report["violations"]:
+        violations.append(tv)
+        invariant_status["8-terminology-grounding"] = False
+
     passed_count = sum(1 for ok in invariant_status.values() if ok)
     out_dict: dict[str, Any] = {
         "rokb": str(rokb),
@@ -480,6 +653,7 @@ def run_doctor(
         "edge-count": total_edges,
         "sha256-verified": sha_checked,
         "pinned-outputs": len(pinned_outputs),
+        "terminology": term_report["summary"],
         "violations": violations,
         "advisories": advisories,
     }
@@ -508,7 +682,7 @@ def _print_env_report(env: dict[str, Any]) -> None:
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(
         prog="glimmer doctor",
-        description="Run the 7-invariant epistemic/cryptographic integrity audit and optional DataLad environment preflight.",
+        description="Run the 8-invariant epistemic/terminology/cryptographic integrity audit and optional DataLad environment preflight.",
     )
     ap.add_argument("rokb", nargs="?", default=None, help="path to a Glimmer RO-KB directory (optional with --env)")
     ap.add_argument("--env", action="store_true", help="inspect git, git-annex, DataLad, and container backend readiness")
@@ -560,7 +734,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             for v in res["violations"]:
                 print(f"  ✗ {v}")
         else:
-            print("PASSED: 7/7 epistemic and cryptographic invariants satisfied (0 violations).")
+            print(f"PASSED: {res['invariants-passed']}/{res['invariants-total']} epistemic and cryptographic invariants satisfied (0 violations).")
         if res["advisories"]:
             print(f"Advisories ({len(res['advisories'])}):")
             for a in res["advisories"][:15]:
