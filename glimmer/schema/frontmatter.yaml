@@ -283,6 +283,12 @@ concept:
     outcome-data:      string                   # ref to a gated outcome variable, if any
     outcome-access:    string                   # access status of that outcome data
     sensitivity:       string                   # data-sensitivity classification
+    # terminology & literature grounding (enforced by `glimmer doctor` Invariant #8 and `glimmer terms`)
+    canonical-term:    string                   # literature-standard canonical name for this construct/metric
+    units:             string                   # explicit measurement units (e.g., "Δρ / year", "z-score")
+    literature-sources: list[string]            # authoritative DOIs or citations establishing this term
+    coined-term-justification: string           # required ONLY when coining a novel term without literature-sources
+    deprecated-aliases: list[string]            # informal/ad-hoc aliases forbidden in active findings/derivatives
   edges-allowed:
     - decomposes-into      # → concept (a question decomposed into sub-hypotheses)
     - extends-concept      # → concept (specialization / theory inheritance)

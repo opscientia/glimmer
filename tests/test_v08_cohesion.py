@@ -254,10 +254,11 @@ class GlimmerV08CohesionTests(unittest.TestCase):
         f_fm_synced, _ = gvalidate.read_sidecar(f_path)
         self.assertIn({"type": "based-on", "target": deriv_id}, f_fm_synced["edges"])
 
-        # 6. `glimmer doctor --strict` must pass 7/7 invariants!
+        # 6. `glimmer doctor --strict` must pass 8/8 invariants!
         doc_ok = gdoctor.run_doctor(self.rokb, strict=True)
         self.assertTrue(doc_ok["passed"], doc_ok["violations"])
-        self.assertEqual(doc_ok["invariants-passed"], 7)
+        self.assertEqual(doc_ok["invariants-passed"], 8)
+        self.assertEqual(doc_ok["invariants-total"], 8)
 
         # 7. Tamper input CSV -> `glimmer rerun` fails gate AND `glimmer doctor --strict` catches INPUT SHA DRIFT
         orig_csv = table_csv.read_text(encoding="utf-8")
@@ -396,9 +397,78 @@ class GlimmerV08CohesionTests(unittest.TestCase):
         self.assertEqual(imp2_obj["imported-count"], 1)
         self.assertEqual(imp2_obj["skipped-duplicates-count"], 1)
 
-        # 4. Graph passes `glimmer doctor --strict` (7/7 invariants, 0 orphans, 0 schema errors)
+        # 4. Graph passes `glimmer doctor --strict` (8/8 invariants, 0 orphans, 0 schema errors)
         doc_ok = gdoctor.run_doctor(self.rokb, strict=True)
         self.assertTrue(doc_ok["passed"], doc_ok["violations"])
+
+    def test_invariant_8_terminology_grounding_and_glimmer_terms(self):
+        # 1. Ungrounded canonical concept fails Invariant #8
+        c_path = self.rokb / "concepts" / "concept-scfc-untethering.md"
+        c_path.parent.mkdir(parents=True, exist_ok=True)
+        c_fm = {
+            "id": "concept-scfc-untethering",
+            "type": "concept",
+            "name": "Structure-Function Untethering",
+            "concept-kind": "construct",
+            "statement": "Longitudinal decoupling of structural and functional connectivity across adolescence.",
+            "canonical-term": "Structure-Function Decoupling (Untethering)",
+            "units": "Δρ / year",
+            "deprecated-aliases": ["Cortical Tilt"],
+            "created": "2026-12-13",
+            "modified": "2026-12-13",
+            "edges": [{"type": "extends-concept", "target": "program-cohesion-benchmark"}],
+        }
+        c_path.write_text("---\n" + yaml.safe_dump(c_fm, sort_keys=False) + "---\n\nDefinition body.\n", encoding="utf-8")
+        gsync.sync_rokb(self.rokb)
+        doc_ungrounded = gdoctor.run_doctor(self.rokb, strict=False)
+        self.assertFalse(doc_ungrounded["passed"])
+        self.assertFalse(doc_ungrounded["invariants"]["8-terminology-grounding"])
+        self.assertTrue(any("UNGROUNDED TERM" in v for v in doc_ungrounded["violations"]), doc_ungrounded["violations"])
+
+        # 2. Grounding with literature-sources restores 8/8 PASS
+        c_fm["literature-sources"] = ["Baum et al. (2020) PNAS 117:771-778"]
+        c_path.write_text("---\n" + yaml.safe_dump(c_fm, sort_keys=False) + "---\n\nDefinition body.\n", encoding="utf-8")
+        gsync.sync_rokb(self.rokb)
+        doc_grounded = gdoctor.run_doctor(self.rokb, strict=False)
+        self.assertTrue(doc_grounded["passed"], doc_grounded["violations"])
+        self.assertEqual(doc_grounded["invariants-passed"], 8)
+        self.assertEqual(doc_grounded["terminology"]["hygiene-score"], 100.0)
+
+        # 3. Active finding using a deprecated alias triggers [DEPRECATED ALIAS]
+        f_path = self.rokb / "findings" / "finding-alias-test.md"
+        f_path.parent.mkdir(parents=True, exist_ok=True)
+        f_fm = {
+            "id": "finding-alias-test",
+            "type": "finding",
+            "name": "Cortical Tilt observed in test cohort",
+            "summary": "Ad-hoc Cortical Tilt phrasing.",
+            "interpretation": "Testing terminology firewall.",
+            "based-on": ["program-cohesion-benchmark"],
+            "created": "2026-12-13",
+            "modified": "2026-12-13",
+            "edges": [{"type": "based-on", "target": "program-cohesion-benchmark"}],
+        }
+        f_path.write_text("---\n" + yaml.safe_dump(f_fm, sort_keys=False) + "---\n\nMentions Cortical Tilt.\n", encoding="utf-8")
+        gsync.sync_rokb(self.rokb)
+        doc_alias = gdoctor.run_doctor(self.rokb, strict=False)
+        self.assertFalse(doc_alias["passed"])
+        self.assertFalse(doc_alias["invariants"]["8-terminology-grounding"])
+        self.assertTrue(any("DEPRECATED ALIAS" in v for v in doc_alias["violations"]), doc_alias["violations"])
+
+        # 4. Replacing deprecated alias with canonical term restores 8/8 PASS & `glimmer terms --json` works
+        f_fm["name"] = "Structure-Function Decoupling observed in test cohort"
+        f_fm["summary"] = "Canonical Structure-Function Decoupling phrasing."
+        f_path.write_text("---\n" + yaml.safe_dump(f_fm, sort_keys=False) + "---\n\nCanonical phrasing.\n", encoding="utf-8")
+        gsync.sync_rokb(self.rokb)
+        doc_clean = gdoctor.run_doctor(self.rokb, strict=False)
+        self.assertTrue(doc_clean["passed"], doc_clean["violations"])
+
+        terms_res = self._cli("terms", str(self.rokb), "--json")
+        self.assertEqual(terms_res.returncode, 0, terms_res.stderr)
+        terms_obj = json.loads(terms_res.stdout)
+        self.assertEqual(terms_obj["count"], 1)
+        self.assertEqual(terms_obj["terms"][0]["grounding"], "literature")
+        self.assertIn("Cortical Tilt", terms_obj["terms"][0]["deprecated-aliases"])
 
 
 if __name__ == "__main__":
