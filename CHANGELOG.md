@@ -2,6 +2,31 @@
 
 All notable changes to Glimmer (`glimmer-rokb`) are documented in this file.
 
+## [0.9.1] - 2026-12-15
+
+### Added
+- **2-Tier Adversarial Review Layer (`type: review`), Public Pre-Registration (`glimmer prereg`), and `glimmer doctor` Invariant #9:**
+  - Added first-class `type: review` schema (`review-mode`, `adjudication`, `reviewers`, `prompt-sha256`, `required-controls`, `gating`, `prereg-commit`, `reviewer-signature`, `impact-outcome`) plus `falsified-by` / `stress-tested-by` attribution edges and `resolves-review` on `run-record`.
+  - Added `glimmer prereg <rokb> <experiment-id> [--write] [--tag] [--json]` to compute a canonical SHA-256 pre-registration digest over an experiment + linked review `required-controls` + git HEAD and emit copy-pasteable signed `git tag` / OSF timestamp commands.
+  - Promoted `glimmer doctor` to **9/9 invariants** with `9-adversarial-review-gate`: open gating reviews (PI, blind panels, or executable `required-controls`) emit `[UNRESOLVED REVIEW CHALLENGE]` (advisory by default, hard failure in `--strict`) until resolved by an executed `run-record` or `adjudication: addressed|waived`, with a `"reviews"` summary block in `--json`.
+  - Updated `skills/glimmer/SKILL.md` with the Adversarial Blind Review & Public Pre-Registration protocol and RFC-009 lint workflow.
+- **Trial-by-Fire Hardening Guards (`profile_tabular_dataset`, `preflight_hypothesis`, and `glimmer lint` execution/construct gates):**
+  - **Schema non-null profiling (`dataset.column-stats`, `dataset.degenerate-columns`):** Zero-dependency tabular profiler flags all-NaN / constant columns (`DEGENERATE_COLUMN_USED`) before autonomous agents waste sessions crashing on them.
+  - **Fail-closed execution gate (`derivative.execution-status`, `derivative.exit-code`):** Blocks downstream `finding-*` and `publication-*` prose emission (`EXECUTION_FAILED_UNBLOCKED`) whenever an upstream derivative failed execution, eliminating crash-prose hallucinations structurally.
+  - **Domain-general construct / nuisance-shortcut guard (`concept.covariate-only-variables`, `concept.required-covariates`, `derivative.tested-variables`):** Separates QC/nuisance covariates from substantive discovery targets (`CONSTRUCT_QC_SHORTCUT`), preventing autonomous self-improvement loops from reward-hacking on image-quality metrics unless explicitly elected via `elected-challenges`.
+
+## [0.9.0] - 2026-12-14
+
+### Added
+- **Written-artifact freshness & cohesion linting (`glimmer lint`, `glimmer verify`, `glimmer impact`, RFC-009):**
+  - First-class written-artifact fields on `publication` (`artifact-kind`, `snapshot-policy: mutable|frozen`, `submission-id`, `upstream-pins`, `references`, `claim-bindings`, `elected-challenges`, `external-artifacts`) plus universal `_common` verification & visibility fields (`visibility`, `produced-by`, `attestations`).
+  - Transitive Merkle `effective-hash` freshness checks (`STALE_UPSTREAM` on mutable drafts; non-blocking `NEWER_EVIDENCE_AVAILABLE` on frozen submitted/published snapshots).
+  - Metric-family typed canonical number verification (`%`, `dz`, `r`, `rho`, `t`, `Idiff`) with rounding tolerance and explicit `claim-bindings`.
+  - Ontology `scope-guards` (`concept`) and `null-or-negative-claims` (`finding`) cohesion checks with tolerated, hash-pinned `elected-challenges` (expiring automatically on `STALE_CHALLENGE_ELECTION`).
+  - Reference provenance & citation order linting (`[@citekey]` and AMA superscript first-appearance ordering, orphan/dangling detection, metadata completeness) and monotonic visibility firewall enforcement (`public` vs. `collab-approved` vs. `local-private`).
+  - `glimmer verify <rokb> <node-id> --by <persona-id>` stamps live-hash human attestations (invalidated automatically on any subsequent edit) and `glimmer impact <rokb> <node-id>` computes reverse-edge co-dependency blast radius without mutating upstream hashes.
+  - Added full specification (`docs/rfc-009-written-artifacts-cohesion-linting.md`) and unit test suite (`tests/test_lint.py`).
+
 ## [0.8.3] - 2026-12-13
 
 ### Added

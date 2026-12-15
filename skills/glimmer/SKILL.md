@@ -48,23 +48,29 @@ Pass `--graph exports/workspace/graph.json` to query a compiled workspace editio
   - Never coin an ad-hoc label unless it carries an explicit `coined-term-justification:` explaining why existing literature terminology is insufficient. `glimmer doctor` Invariant #8 blocks ungrounded canonical terms and flags any use of `deprecated-aliases` across active findings, derivatives, experiments, and publications.
 - **Keep `concept-kind` and local profile fields orthogonal:** Always keep core `concept-kind` (`research-question|hypothesis|theme|construct`) as the structural discriminator; use domain-profile fields (`claim-kind`, `evidence-status`, `design-status`) as orthogonal epistemic annotations.
 - **Preserve honesty boundaries:** Never promote proposed studies, drafts, or cited literature into observed findings. Agent-generated `finding`, `derivative`, or `run-record` nodes must carry a grounded `reasoning-trace`.
+- **Adversarial Blind Review & Public Pre-Registration:** Before promoting a high-stakes `finding` to `status: supported` or running a decisive benchmark, pose the question *blindly* (redacting conclusions) to an independent reviewer/model family, log a `type: review` node with `prompt-sha256` and concrete `required-controls`, publicly timestamp the `experiment` with `glimmer prereg <rokb> <exp-id>`, and resolve controls via executed `run-record`s (`resolves-review`). Blind multi-agent review is **adversarial QA, not a vote on scientific truth** — only PI, blinded panels, or executable control-bearing reviews gate promotion under `glimmer doctor --strict` (Invariant #9).
+- **Written-Artifact Freshness & Cohesion Linting (`RFC-009`):** Before submitting an abstract, preprint, or manuscript node (`type: publication`), run `glimmer lint <rokb>` (checks transitive Merkle freshness, typed canonical numbers, scope guards, elected challenges, citations, and visibility firewalls) and `glimmer verify <rokb> <node-id> --by <persona-id>` after human review.
 - **Keep fast-moving drafts lightweight:** Let working prose iterate freely in `writing/` or scratch notes; register canonical milestones, submitted versions, and reviewed artifacts into the graph and `workspace.json` at milestone boundaries rather than thrashing node hashes on every sentence edit. Record method changes via `glimmer amend <rokb> <method-id> "<reason>"`.
 
 See [Epistemic Authoring Guide](references/epistemic-authoring.md) for node templates and edge conventions.
 
 ## 4. Sync, Run, Validate & Catch Drift
 
-Execute reproducible analyses without manual YAML authoring, and audit all 8 epistemic, terminology, and cryptographic invariants before finishing edits:
+Execute reproducible analyses without manual YAML authoring, and audit all 9 epistemic, terminology, adversarial-review, and cryptographic invariants before finishing edits:
 
 ```sh
 glimmer terms <rokb>
 glimmer add <rokb> --type experiment --name "<Experiment Title>"
+glimmer prereg <rokb> <exp-id> --write
 glimmer import openneuro <rokb> ds004798 --sync
 glimmer import dandi <rokb> 000623 --sync
 glimmer import-zotero <rokb> library.json --concept <concept-id> --stance supports
 glimmer doctor --env --require-datalad
 glimmer run <rokb> --experiment <exp-id> --backend auto -- python analysis/run_model.py
 glimmer worker join --hub https://glimmer.science --waap 0xYOUR_WAAP_ADDRESS
+glimmer lint <rokb>
+glimmer verify <rokb> <pub-id> --by persona-pi
+glimmer impact <rokb> <node-id>
 glimmer sync <rokb>
 glimmer doctor <rokb> --strict
 ```
@@ -76,7 +82,7 @@ glimmer doctor <rokb> --strict
 - `glimmer add` checks for semantically overlapping `concept`/`experiment` nodes before minting duplicates and enforces strict lifecycle transitions (`experiment` updated in place; `derivative` supersession requires `--superseded-by`).
 - `glimmer status` surfaces body-hash mismatches, stale `_glimmer-index.json`, schema errors/warnings, and **draft/artifact drift**.
 - `glimmer sync` recomputes body `provenance-hash` values, auto-compiles relational fields (`based-on`, `method`, `inputs`, `outputs`, `experiment`, `superseded-by`) into `edges:`, regenerates `_glimmer-index.json`, and exits `0` when `errors == 0` (`--strict` exits `2` on warnings).
-- `glimmer doctor --strict` enforces all 8 invariants (schema/index freshness, 0 broken edges, 0 orphans, grounded findings, lifecycle discipline, live SHA-256 script/input/output checks, raw `sub-*` PII firewall, and literature-grounded terminology hygiene).
+- `glimmer doctor --strict` enforces all 9 invariants (schema/index freshness, 0 broken edges, 0 orphans, grounded findings, lifecycle discipline, live SHA-256 script/input/output checks, raw `sub-*` PII firewall, literature-grounded terminology hygiene, and the adversarial review promotion gate).
 
 See [Sync & Drift Guide](references/sync-and-drift.md) for CI checks, migration, and recovery.
 

@@ -10,6 +10,7 @@ Promotes the 8 production graph-integrity invariants into the core CLI:
   6. Live SHA-256 verification of `executed` `run-record` scripts, inputs, and outputs on disk (+ unpinned `analysis/**/*.json` coverage in `--strict`).
   7. Participant PII leak guard (`sub-<ID>` regex across RO-KB sidecars and tracked analysis JSONs).
   8. Literature-grounded terminology hygiene (every canonical `concept` cites `literature-sources` or states `coined-term-justification`; zero `deprecated-aliases` in active findings/derivatives/experiments/publications).
+  9. Adversarial review promotion gate (any `type: review` with `adjudication: open` and gating status / non-empty `required-controls` blocks `status: supported` promotion on linked findings under `--strict` until resolved by an executed `run-record` or `adjudication: addressed|waived`).
 """
 
 from __future__ import annotations
@@ -328,6 +329,91 @@ def main_terms(argv: Optional[list[str]] = None) -> int:
     return 0
 
 
+def _audit_adversarial_reviews(
+    sidecars: dict[str, tuple[Path, dict, str]],
+    *,
+    strict: bool,
+) -> dict[str, Any]:
+    """Enforce Invariant #9: 2-tier open-submission / evidence-gated adversarial review promotion gate."""
+    violations: list[str] = []
+    advisories: list[str] = []
+    total_reviews = 0
+    open_gating = 0
+    addressed = 0
+    waived = 0
+    falsifications_logged = 0
+
+    # Collect executed run-records that explicitly resolve a review node via `resolves-review` edge
+    resolved_by_run: set[str] = set()
+    for _, (_, fm, _) in sidecars.items():
+        if fm.get("type") == "run-record" and str(fm.get("status") or "").lower() == "executed":
+            for e in (fm.get("edges") or []):
+                if isinstance(e, dict) and e.get("type") == "resolves-review" and e.get("target"):
+                    resolved_by_run.add(str(e["target"]))
+
+    for rid, (_, fm, _) in sorted(sidecars.items()):
+        if fm.get("type") != "review":
+            continue
+        total_reviews += 1
+        adj = str(fm.get("adjudication") or "open").lower()
+        mode = str(fm.get("review-mode") or "").lower()
+        req_controls = _str_list(fm.get("required-controls"))
+        gating_flag = fm.get("gating")
+        is_gating = (
+            bool(gating_flag)
+            if gating_flag is not None
+            else (bool(req_controls) or mode == "blind")
+        )
+        outcome = str(fm.get("impact-outcome") or "").lower()
+        if outcome in ("falsified-claim", "caught-integrity-bug"):
+            falsifications_logged += 1
+
+        if adj == "addressed":
+            addressed += 1
+            continue
+        if adj == "waived":
+            waived += 1
+            continue
+
+        if adj == "open" and is_gating:
+            open_gating += 1
+            if rid in resolved_by_run:
+                continue
+            # Inspect challenged / control-gated target findings
+            targets = [
+                str(e.get("target"))
+                for e in (fm.get("edges") or [])
+                if isinstance(e, dict)
+                and e.get("type") in ("challenges", "requires-control")
+                and e.get("target")
+            ]
+            for tid in targets:
+                if tid not in sidecars:
+                    continue
+                _, tfm, _ = sidecars[tid]
+                if tfm.get("type") == "finding" and str(tfm.get("status") or "").lower() == "supported":
+                    msg = (
+                        f"[UNRESOLVED REVIEW CHALLENGE] finding `{tid}` has status=`supported` while gating "
+                        f"review `{rid}` (mode={mode}, controls={len(req_controls)}) remains adjudication=`open`"
+                    )
+                    if strict:
+                        violations.append(msg)
+                    else:
+                        advisories.append(msg)
+
+    return {
+        "violations": violations,
+        "advisories": advisories,
+        "summary": {
+            "total": total_reviews,
+            "open-gating": open_gating,
+            "addressed": addressed,
+            "waived": waived,
+            "falsifications-logged": falsifications_logged,
+        },
+    }
+
+
 def run_doctor(
     rokb: Path,
     *,
@@ -356,6 +442,7 @@ def run_doctor(
         "6-live-sha256-and-coverage": True,
         "7-pii-firewall": True,
         "8-terminology-grounding": True,
+        "9-adversarial-review-gate": True,
     }
 
     if not index_path.is_file():
@@ -367,7 +454,7 @@ def run_doctor(
             "project-root": str(proj_root),
             "passed": False,
             "invariants-passed": 0,
-            "invariants-total": 8,
+            "invariants-total": len(invariant_status),
             "invariants": invariant_status,
             "node-count": 0,
             "edge-count": 0,
@@ -641,6 +728,13 @@ def run_doctor(
         violations.append(tv)
         invariant_status["8-terminology-grounding"] = False
 
+    # Invariant 9: Adversarial review promotion gate
+    review_report = _audit_adversarial_reviews(sidecars, strict=strict)
+    for rv in review_report["violations"]:
+        violations.append(rv)
+        invariant_status["9-adversarial-review-gate"] = False
+    advisories.extend(review_report["advisories"])
+
     passed_count = sum(1 for ok in invariant_status.values() if ok)
     out_dict: dict[str, Any] = {
         "rokb": str(rokb),
@@ -654,6 +748,7 @@ def run_doctor(
         "sha256-verified": sha_checked,
         "pinned-outputs": len(pinned_outputs),
         "terminology": term_report["summary"],
+        "reviews": review_report["summary"],
         "violations": violations,
         "advisories": advisories,
     }
@@ -682,7 +777,7 @@ def _print_env_report(env: dict[str, Any]) -> None:
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(
         prog="glimmer doctor",
-        description="Run the 8-invariant epistemic/terminology/cryptographic integrity audit and optional DataLad environment preflight.",
+        description="Run the 9-invariant epistemic/terminology/review-gate/cryptographic integrity audit and optional DataLad environment preflight.",
     )
     ap.add_argument("rokb", nargs="?", default=None, help="path to a Glimmer RO-KB directory (optional with --env)")
     ap.add_argument("--env", action="store_true", help="inspect git, git-annex, DataLad, and container backend readiness")

@@ -88,6 +88,36 @@ def cmd_worker(extra_argv):
     _forward_module(worker_main, extra_argv)
 
 
+def cmd_lint(extra_argv):
+    from glimmer.tools.lint import main_lint
+    _forward_module(main_lint, extra_argv)
+
+
+def cmd_verify(extra_argv):
+    from glimmer.tools.lint import main_verify
+    _forward_module(main_verify, extra_argv)
+
+
+def cmd_impact(extra_argv):
+    from glimmer.tools.lint import main_impact
+    _forward_module(main_impact, extra_argv)
+
+
+def cmd_prereg(extra_argv):
+    from glimmer.tools.prereg import main as prereg_main
+    _forward_module(prereg_main, extra_argv)
+
+
+def cmd_schema(extra_argv):
+    from glimmer.tools.query import main_schema
+    _forward_module(main_schema, extra_argv)
+
+
+def cmd_audit(extra_argv):
+    from glimmer.tools.audit import main as audit_main
+    _forward_module(audit_main, extra_argv)
+
+
 def _run_args(args, mode):
     argv = [args.rokb, args.node_id, "--mode", mode]
     if args.manifest:      argv += ["--manifest", args.manifest]
@@ -189,6 +219,24 @@ def main(argv=None):
         if cmd == "worker":
             cmd_worker(raw_argv[1:])
             return
+        if cmd == "lint":
+            cmd_lint(raw_argv[1:])
+            return
+        if cmd == "verify":
+            cmd_verify(raw_argv[1:])
+            return
+        if cmd == "impact":
+            cmd_impact(raw_argv[1:])
+            return
+        if cmd == "prereg":
+            cmd_prereg(raw_argv[1:])
+            return
+        if cmd == "schema":
+            cmd_schema(raw_argv[1:])
+            return
+        if cmd == "audit":
+            cmd_audit(raw_argv[1:])
+            return
         if cmd == "run" and any(tok in ("--experiment", "-e") or tok.startswith("--experiment=") for tok in raw_argv[1:]):
             from glimmer.tools.run import _main_capture
             _forward_module(_main_capture, raw_argv[1:])
@@ -210,9 +258,9 @@ def main(argv=None):
     sub.add_parser("search", help="BM25 search over node sidecars and Markdown bodies")
     sub.add_parser("sync", help="refresh body hashes, compile relational edges, rebuild _glimmer-index.json, and validate")
     sub.add_parser("status", help="check hash, index, validation, and draft/artifact drift")
-    sub.add_parser("doctor", help="run the 8-invariant epistemic, terminology, and cryptographic graph integrity audit (plus --env DataLad check)")
+    sub.add_parser("doctor", help="run the 9-invariant epistemic, terminology, review-gate, and cryptographic graph integrity audit (plus --env DataLad check)")
     sub.add_parser("terms", help="list canonical literature-grounded terms, units, and deprecated aliases defined in an RO-KB")
-    sub.add_parser("import", help="import canonical DataLad-native datasets from OpenNeuro (BIDS) and DANDI Archive (NWB)")
+    sub.add_parser("import", help="import canonical datasets (OpenNeuro/DANDI) or literature citation graphs (OpenAlex/DOI)")
     sub.add_parser("init", help="bootstrap a fresh Glimmer RO-KB (with optional --ci workflow and pre-commit gate)")
     sub.add_parser("add", help="author a canonical node with query-before-mint deduplication and lifecycle checks")
     sub.add_parser("hash", help="print sha256:<hex> for a file")
@@ -220,6 +268,12 @@ def main(argv=None):
     sub.add_parser("migrate-references", help="tag or convert external publication nodes (dry-run by default)")
     sub.add_parser("import-zotero", help="import Zotero CSL-JSON, BibTeX (.bib), or Zotero API collections as reference nodes")
     sub.add_parser("worker", help="enroll and run an isolated container compute worker (--network=none + Ed25519/WaaP signed receipts)")
+    sub.add_parser("lint", help="lint written-artifact nodes for transitive freshness, cohesion, references, firewalls, and attestations")
+    sub.add_parser("verify", help="stamp a human verification attestation pinned to a node's live hash")
+    sub.add_parser("impact", help="compute reverse-edge co-dependency blast radius and human verifiers to notify")
+    sub.add_parser("prereg", help="compute a canonical SHA-256 pre-registration digest and public timestamp command for an experiment")
+    sub.add_parser("schema", help="export Glimmer core + domain profile (e.g. neuroimaging/BIDS) as machine-readable JSON Schema")
+    sub.add_parser("audit", help="run scalable deterministic Tier-0 literature integrity, statcheck, and retracted-citation cascade audit")
     sub.add_parser("install-skill", help="install the packaged Glimmer Agent Skill into a project or user home")
 
     p = sub.add_parser("validate", help="validate a Glimmer RO-KB against the schema")

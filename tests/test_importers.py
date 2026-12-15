@@ -101,4 +101,4 @@ def test_canonical_openneuro_and_dandi_import_passes_strict_doctor(tmp_path: Pat
 
     doc = run_doctor(rokb, strict=True, project_root=tmp_path)
     assert doc["passed"], doc["violations"]
-    assert doc["invariants-passed"] == 7
+    assert doc["invariants-passed"] == doc["invariants-total"]

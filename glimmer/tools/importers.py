@@ -172,7 +172,7 @@ def fetch_openneuro_dataset(
           created
           hexsha
           description { Name License Authors DatasetDOI Funding }
-          summary { modalities sessions subjects tasks totalFiles size }
+          summary { modalities secondaryModalities sessions subjects tasks totalFiles size dataProcessed }
         }
       }
     }
@@ -187,9 +187,11 @@ def fetch_openneuro_dataset(
 
     name = _sanitize_text(desc.get("Name") or f"OpenNeuro {ds_id}", max_len=240)
     modalities = [str(m) for m in (summ.get("modalities") or []) if m]
+    secondary_modalities = [str(m) for m in (summ.get("secondaryModalities") or []) if m]
     subjects = summ.get("subjects") or []
     sessions = summ.get("sessions") or []
     tasks = [str(t) for t in (summ.get("tasks") or []) if t]
+    data_processed = bool(summ.get("dataProcessed")) if summ.get("dataProcessed") is not None else None
     authors = [str(a) for a in (desc.get("Authors") or []) if a]
     doi = str(desc.get("DatasetDOI") or f"doi:10.18112/openneuro.{ds_id}.v{snap.get('tag', '1.0.0')}").strip()
     license_s = str(desc.get("License") or "CC0").strip()
@@ -222,6 +224,8 @@ def fetch_openneuro_dataset(
         "n_files": int(summ.get("totalFiles") or 0),
         "size_bytes": int(summ.get("size") or 0),
         "modalities": modalities,
+        "secondary_modalities": secondary_modalities,
+        "data_processed": data_processed,
         "species": ["Homo sapiens"],
         "tasks": tasks[:20],
         "authors": authors[:12],
@@ -463,13 +467,25 @@ def import_records_into_rokb(
                 "license": rec["license"],
                 "custody_tier": custody_tier,
                 "n_subjects": int(rec.get("n_subjects") or 0),
+                "n_sessions": int(rec.get("n_sessions") or 0),
                 "n_files": int(rec.get("n_files") or 0),
                 "size_bytes": int(rec.get("size_bytes") or 0),
                 "species": rec.get("species") or [],
                 "modalities": rec.get("modalities") or [],
+                "secondary_modalities": rec.get("secondary_modalities") or [],
+                "tasks": rec.get("tasks") or [],
             },
             "edges": edges,
         }
+        if rec["source"] == "openneuro":
+            fm["bids"] = {
+                "modalities": rec.get("modalities") or [],
+                "secondary_modalities": rec.get("secondary_modalities") or [],
+                "tasks": rec.get("tasks") or [],
+                "n_subjects": int(rec.get("n_subjects") or 0),
+                "n_sessions": int(rec.get("n_sessions") or 0),
+                "data_processed": rec.get("data_processed"),
+            }
         if rec.get("n_subjects"):
             fm["cohort-n"] = int(rec["n_subjects"])
         if rec.get("commit_sha"):
@@ -572,7 +588,57 @@ def main(argv: Optional[list[str]] = None) -> int:
     p_cat.add_argument("--workers", type=int, default=12)
     p_cat.add_argument("--json", action="store_true", dest="as_json")
 
+    p_oa = sub.add_parser("openalex", help="import real papers + citation graph from OpenAlex (250M+ works, free API)")
+    p_oa.add_argument("rokb", type=Path, help="path to Glimmer RO-KB directory")
+    p_oa.add_argument("--query", required=True, help="topic/search query (e.g. 'fMRI foundation model')")
+    p_oa.add_argument("--limit", type=int, default=100, help="max papers to import (default: 100)")
+    p_oa.add_argument("--sort", default="cited_by_count:desc", help="OpenAlex sort order")
+    p_oa.add_argument("--filter", dest="filter_expr", default=None, help="optional OpenAlex filter expression")
+    p_oa.add_argument("--json", action="store_true", dest="as_json")
+
+    p_doi = sub.add_parser("doi", help="import one or more papers by DOI via Crossref/OpenAlex")
+    p_doi.add_argument("rokb", type=Path, help="path to Glimmer RO-KB directory")
+    p_doi.add_argument("dois", nargs="+", help="one or more DOIs (e.g. 10.1038/s41586-020-2649-2)")
+    p_doi.add_argument("--json", action="store_true", dest="as_json")
+
+    p_cr = sub.add_parser("crossref", help="import real papers + reference DOIs from free Crossref API")
+    p_cr.add_argument("rokb", type=Path, help="path to Glimmer RO-KB directory")
+    p_cr.add_argument("--query", required=True, help="topic/search query")
+    p_cr.add_argument("--limit", type=int, default=100, help="max papers to import")
+    p_cr.add_argument("--json", action="store_true", dest="as_json")
+
+    p_ax = sub.add_parser("arxiv", help="import real open-access preprints from free arXiv Atom API")
+    p_ax.add_argument("rokb", type=Path, help="path to Glimmer RO-KB directory")
+    p_ax.add_argument("--query", required=True, help="arXiv query (e.g. 'cat:astro-ph.HE AND all:accretion')")
+    p_ax.add_argument("--limit", type=int, default=100, help="max preprints to import")
+    p_ax.add_argument("--json", action="store_true", dest="as_json")
+
     args = ap.parse_args(argv)
+    if args.source in ("openalex", "doi", "crossref", "arxiv"):
+        from glimmer.tools.audit import (
+            fetch_arxiv_works,
+            fetch_crossref_works,
+            fetch_openalex_doi,
+            fetch_openalex_works,
+            import_openalex_into_rokb,
+        )
+        if args.source == "openalex":
+            works = fetch_openalex_works(args.query, limit=args.limit, sort=args.sort, filter_expr=args.filter_expr)
+        elif args.source == "crossref":
+            works = fetch_crossref_works(args.query, limit=args.limit)
+        elif args.source == "arxiv":
+            works = fetch_arxiv_works(args.query, limit=args.limit)
+        else:
+            works = [fetch_openalex_doi(d) for d in args.dois]
+        res = import_openalex_into_rokb(args.rokb, works, sync=True)
+        if args.as_json:
+            print(json.dumps(res, indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"Imported {res['imported-count']} paper(s) into {res['rokb']} "
+                f"({res['internal-cites-edges']} intra-corpus cites edges, {res['retracted-imported']} retracted)."
+            )
+        return 0 if not res["sync-errors"] else 1
     on_ids: list[str] = []
     da_ids: list[str] = []
     if args.source == "openneuro":

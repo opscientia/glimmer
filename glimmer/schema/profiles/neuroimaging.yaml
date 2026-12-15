@@ -24,6 +24,7 @@ augments:
       bids-version:      string                 # e.g., "1.11.1"
       counts:            string                 # per-wave subject/run counts (provenance note)
       cohort-n:          int                    # cohort size for cohort datasets
+      bids:              map                    # structured BIDS/OpenNeuro snapshot summary ({modalities, secondary_modalities, tasks, n_subjects, n_sessions, data_processed})
       confirmed:         string                 # how the inventory was confirmed
       location:          string                 # archive path (Box / annex relative path)
       access:            string                 # OPEN / controlled / PHI

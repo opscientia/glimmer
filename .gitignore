@@ -1,11 +1,20 @@
 # Python
 .venv/
+.trial-venv/
 __pycache__/
 *.pyc
 *.egg-info/
 
+# External cloned benchmarks & downloaded raw datasets
+benchmarks/
+examples/*/raw_openneuro/
+examples/*/_locked_holdout/
+examples/*/dataset_discovery/
+
 # Generated RO-KB instances (each project should generate its own)
 examples/*/rokb/
+examples/*/rokb-staging/
+examples/*/results/rokb_*/
 examples/*/verdicts*.json
 
 # Generated figures (rendered from glimmer/tools/figure_schema.py)
@@ -13,7 +22,6 @@ glimmer/figures/
 
 # OS junk
 .DS_Store
-examples/*/rokb-staging/
 
 # Packaging outputs
 build/
