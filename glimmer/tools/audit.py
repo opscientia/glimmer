@@ -498,8 +498,8 @@ def check_text_statistics(text: str) -> list[dict[str, Any]]:
     if not text:
         return flags
 
-    # 1. Impossible bounded metrics: p > 1.0 or |r| > 1.0
-    for m in re.finditer(r"(?<![A-Za-z])p\s*=\s*(\d+\.\d+)", text):
+    # 1. Impossible bounded metrics: p > 1.0 or |r| > 1.0 (exclude scientific notation like p = 3.6 × 10^-63 or 2.4e-5)
+    for m in re.finditer(r"(?<![A-Za-z])p\s*=\s*(\d+\.\d+)(?!\s*(?:[eE][+-]?\d|[×xX*]\s*10))", text):
         pv = float(m.group(1))
         if pv > 1.0:
             flags.append({

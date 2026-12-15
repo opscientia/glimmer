@@ -25,8 +25,10 @@ class TestAuditAndOpenAlex(unittest.TestCase):
         self.assertIn("STATCHECK_DECISION_ERROR", codes)
         self.assertIn("IMPOSSIBLE_STATISTIC", codes)
 
-        # Valid statistic produces zero false-alarm flags
-        good_flags = check_text_statistics("Robust effect t(40) = 3.55, p = 0.001.")
+        # Valid statistic & scientific notation p-values produce zero false-alarm flags
+        good_flags = check_text_statistics(
+            "Robust effect t(40) = 3.55, p = 0.001, r^2 = 0.43, p = 3.6 × 10 –63, and p = 2.4e-5."
+        )
         self.assertEqual(good_flags, [])
 
     def test_openalex_import_and_retracted_citation_cascade(self):
