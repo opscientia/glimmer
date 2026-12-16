@@ -296,26 +296,85 @@ def _format_node_record(g: LoadedGraph, nid: str, *, include_body: bool = False,
     return rec
 
 
-def _match_field_expr(node: dict, expr: str) -> bool:
-    """Evaluate `--field` expressions: `key=value`, `key~=substr`, or `key?` (exists)."""
+def _resolve_dotted(node: dict, key: str) -> Any:
+    """Resolve top-level or dotted nested path (e.g. `metrics.n_subjects`, `bids.tasks`) on a node."""
     fields = node.get("fields") or {}
-    if expr.endswith("?") and "=" not in expr:
+    if "." not in key:
+        val = fields.get(key)
+        return val if val is not None else node.get(key)
+    parts = key.split(".")
+    cur: Any = fields
+    if parts[0] not in fields and parts[0] in node:
+        cur = node
+    for part in parts:
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        else:
+            return None
+    return cur
+
+
+def _to_float(val: Any) -> Optional[float]:
+    if isinstance(val, bool) or val is None:
+        return None
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def _match_field_expr(node: dict, expr: str) -> bool:
+    """Evaluate `--field` expressions supporting dotted paths and operators:
+    `key?`, `key>=N`, `key<=N`, `key>N`, `key<N`, `key!=val`, `key~=substr`, `key=val`.
+    """
+    if expr.endswith("?") and not any(op in expr for op in ("=", ">", "<")):
         key = expr[:-1].strip()
-        val = fields.get(key, node.get(key))
-        return val is not None and val != "" and val != []
+        val = _resolve_dotted(node, key)
+        return val is not None and val != "" and val != [] and val != {}
+
+    # Numeric range operators (check 2-char ops before 1-char ops)
+    for op in (">=", "<=", ">", "<"):
+        if op in expr:
+            key, want = expr.split(op, 1)
+            val = _resolve_dotted(node, key.strip())
+            fv = _to_float(val)
+            fw = _to_float(want.strip())
+            if fv is None or fw is None:
+                return False
+            if op == ">=":
+                return fv >= fw
+            if op == "<=":
+                return fv <= fw
+            if op == ">":
+                return fv > fw
+            return fv < fw
+
+    if "!=" in expr:
+        key, want = expr.split("!=", 1)
+        want_l = want.strip().lower()
+        val = _resolve_dotted(node, key.strip())
+        if val is None:
+            return True
+        if isinstance(val, list):
+            return all(str(item).lower() != want_l for item in val)
+        return str(val).lower() != want_l
+
     if "~=" in expr:
         key, want = expr.split("~=", 1)
-        key, want_l = key.strip(), want.strip().lower()
-        val = fields.get(key, node.get(key))
+        want_l = want.strip().lower()
+        val = _resolve_dotted(node, key.strip())
         if val is None:
             return False
         if isinstance(val, list):
             return any(want_l in str(item).lower() for item in val)
+        if isinstance(val, dict):
+            return want_l in json.dumps(val, sort_keys=True).lower()
         return want_l in str(val).lower()
+
     if "=" in expr:
         key, want = expr.split("=", 1)
-        key, want_l = key.strip(), want.strip().lower()
-        val = fields.get(key, node.get(key))
+        want_l = want.strip().lower()
+        val = _resolve_dotted(node, key.strip())
         if val is None:
             return False
         if isinstance(val, bool):
@@ -323,7 +382,10 @@ def _match_field_expr(node: dict, expr: str) -> bool:
         if isinstance(val, list):
             return any(str(item).lower() == want_l for item in val)
         return str(val).lower() == want_l
-    raise ValueError(f"Invalid --field expression {expr!r}; expected key=value, key~=substr, or key?")
+
+    raise ValueError(
+        f"Invalid --field expression {expr!r}; expected key=val, key!=val, key~=substr, key>=N, key<=N, key>N, key<N, or key?"
+    )
 
 
 def summarize_rokb(target: Path, *, from_graph_json: bool = False) -> dict:
@@ -381,6 +443,8 @@ def query_nodes(
     direction: str = "both",
     source_id: Optional[str] = None,
     target_id: Optional[str] = None,
+    sort_by: Optional[str] = None,
+    desc: bool = False,
     limit: int = 50,
     include_body: bool = False,
     body_chars: int = 0,
@@ -389,10 +453,12 @@ def query_nodes(
     need_full = bool(include_body or body_chars > 0)
     if field_exprs:
         for expr in field_exprs:
-            k = re.split(r"~=|=", expr, maxsplit=1)[0].rstrip("?").strip()
-            if k not in index_known_keys:
+            k = re.split(r"!=|~=|>=|<=|=|>|<", expr, maxsplit=1)[0].rstrip("?").strip()
+            if "." in k or k not in index_known_keys:
                 need_full = True
                 break
+    if sort_by and ("." in sort_by or sort_by not in index_known_keys):
+        need_full = True
 
     g = load_graph(target, from_graph_json=from_graph_json, need_full=need_full)
     allowed_types: set[str] = set()
@@ -428,9 +494,33 @@ def query_nodes(
                 continue
         matched_ids.append(nid)
 
+    if sort_by:
+        def _sort_key(nid: str):
+            val = _resolve_dotted(g.nodes[nid], sort_by)
+            fv = _to_float(val)
+            if fv is not None:
+                return (0, -fv if desc else fv, nid)
+            if val is not None:
+                s = str(val).lower()
+                return (1, s, nid)
+            return (2, 0, nid)
+
+        # If string sort + desc, invert string order while keeping missing values last
+        has_num = any(_to_float(_resolve_dotted(g.nodes[nid], sort_by)) is not None for nid in matched_ids)
+        if has_num:
+            matched_ids.sort(key=_sort_key)
+        else:
+            present = [nid for nid in matched_ids if _resolve_dotted(g.nodes[nid], sort_by) is not None]
+            missing = [nid for nid in matched_ids if _resolve_dotted(g.nodes[nid], sort_by) is None]
+            present.sort(key=lambda nid: (str(_resolve_dotted(g.nodes[nid], sort_by)).lower(), nid), reverse=desc)
+            matched_ids = present + missing
+
     total = len(matched_ids)
     sliced = matched_ids[:limit] if limit and limit > 0 else matched_ids
     results = [_format_node_record(g, nid, include_body=include_body, body_chars=body_chars) for nid in sliced]
+    if sort_by:
+        for rec in results:
+            rec["sort-value"] = _resolve_dotted(g.nodes[rec["id"]], sort_by)
     return {
         "source": g.source,
         "total": total,
@@ -654,6 +744,147 @@ def _print_search_table(res: dict) -> None:
             print(f"     {h['snippet']}")
 
 
+def _yaml_type_to_json_schema(spec: Any) -> dict[str, Any]:
+    """Convert a Glimmer frontmatter.yaml field spec into JSON Schema Draft 2020-12."""
+    if isinstance(spec, list):
+        return {"type": "array", "items": {"type": "string"}}
+    if isinstance(spec, dict):
+        return {
+            "type": "object",
+            "properties": {str(k): _yaml_type_to_json_schema(v) for k, v in spec.items()},
+        }
+    s = str(spec or "string").strip()
+    m_enum = re.match(r"<enum:\{([^}]+)\}>", s)
+    if m_enum:
+        vals = [v.strip() for v in m_enum.group(1).split(",") if v.strip()]
+        return {"type": "string", "enum": vals}
+    if s in ("int", "integer"):
+        return {"type": "integer"}
+    if s in ("number", "float"):
+        return {"type": "number"}
+    if s in ("bool", "boolean"):
+        return {"type": "boolean"}
+    if s in ("map", "object"):
+        return {"type": "object"}
+    if s.startswith("list") or s.startswith("[list"):
+        return {"type": "array"}
+    return {"type": "string", "x-glimmer-type": s}
+
+
+def export_json_schema(
+    *,
+    domain: Optional[str] = None,
+    node_type: Optional[str] = None,
+) -> dict[str, Any]:
+    """Export machine-readable JSON Schema (Draft 2020-12) for Glimmer core + optional domain profile."""
+    import yaml as _yaml
+
+    schema_dir = Path(__file__).resolve().parents[1] / "schema"
+    core = _yaml.safe_load((schema_dir / "frontmatter.yaml").read_text(encoding="utf-8")) or {}
+    common = core.get("_common") or {}
+    common_req = common.get("required") or {}
+    common_opt = common.get("optional") or {}
+    univ_edges = list(core.get("_universal-edges") or [])
+
+    prof_augments: dict[str, Any] = {}
+    prof_edges: list[str] = []
+    prof_meta: dict[str, Any] = {}
+    if domain:
+        prof_path = schema_dir / "profiles" / f"{domain}.yaml"
+        if not prof_path.is_file():
+            raise FileNotFoundError(f"Domain profile '{domain}' not found at {prof_path}")
+        prof = _yaml.safe_load(prof_path.read_text(encoding="utf-8")) or {}
+        prof_augments = prof.get("augments") or {}
+        prof_edges = list(prof.get("edge-types") or [])
+        prof_meta = {
+            "profile": prof.get("profile", domain),
+            "standard": prof.get("standard"),
+            "standard-url": prof.get("standard-url"),
+            "version": prof.get("version"),
+        }
+
+    skip_keys = {"schema-version", "default-domain", "_common", "_universal-edges", "_glimmer-index", "_validator-hints"}
+    defs: dict[str, Any] = {}
+    for k, v in core.items():
+        if k in skip_keys or not isinstance(v, dict):
+            continue
+        if node_type and k != node_type:
+            continue
+        props: dict[str, Any] = {}
+        req_fields: list[str] = []
+        if v.get("inherits") == "_common":
+            for fk, fv in common_req.items():
+                props[fk] = _yaml_type_to_json_schema(fv)
+                req_fields.append(fk)
+            for fk, fv in common_opt.items():
+                props[fk] = _yaml_type_to_json_schema(fv)
+        for fk, fv in (v.get("required") or {}).items():
+            props[fk] = _yaml_type_to_json_schema(fv)
+            if fk not in req_fields:
+                req_fields.append(fk)
+        for fk, fv in (v.get("optional") or {}).items():
+            props[fk] = _yaml_type_to_json_schema(fv)
+        # Merge domain profile fields if requested
+        p_aug = prof_augments.get(k) or {}
+        for fk, fv in (p_aug.get("required") or {}).items():
+            props[fk] = _yaml_type_to_json_schema(fv)
+            if fk not in req_fields:
+                req_fields.append(fk)
+        for fk, fv in (p_aug.get("optional") or {}).items():
+            props[fk] = _yaml_type_to_json_schema(fv)
+
+        # Add documented nested OpenNeuro/BIDS query schema on dataset when neuroimaging profile active
+        if k == "dataset" and domain == "neuroimaging":
+            props["bids"] = {
+                "type": "object",
+                "description": "Structured BIDS / OpenNeuro snapshot summary for zero-download replication discovery.",
+                "properties": {
+                    "modalities": {"type": "array", "items": {"type": "string"}},
+                    "secondary_modalities": {"type": "array", "items": {"type": "string"}},
+                    "tasks": {"type": "array", "items": {"type": "string"}},
+                    "n_subjects": {"type": "integer"},
+                    "n_sessions": {"type": "integer"},
+                    "data_processed": {"type": "boolean"},
+                },
+            }
+
+        defs[k] = {
+            "type": "object",
+            "required": sorted(req_fields),
+            "properties": props,
+            "x-edges-allowed": sorted(set(list(v.get("edges-allowed") or []) + univ_edges + prof_edges)),
+        }
+
+    out: dict[str, Any] = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": f"Glimmer RO-KB Schema ({core.get('schema-version', '0.9')})" + (f" + {domain}" if domain else ""),
+        "x-glimmer-query-operators": ["=", "!=", "~=", ">=", "<=", ">", "<", "?"],
+        "x-glimmer-nested-paths": True,
+        "$defs": defs,
+    }
+    if prof_meta:
+        out["x-domain-profile"] = prof_meta
+    return out
+
+
+def main_schema(argv: Optional[list[str]] = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="glimmer schema",
+        description="Export Glimmer core + domain profile (e.g. neuroimaging/BIDS) as machine-readable JSON Schema.",
+    )
+    ap.add_argument("--domain", default=None, help="domain profile to merge (e.g. neuroimaging)")
+    ap.add_argument("--type", dest="node_type", default=None, help="filter to a single node type (e.g. dataset, review)")
+    ap.add_argument("--json", action="store_true", dest="as_json", help="emit JSON Schema (default)")
+    args = ap.parse_args(argv)
+    try:
+        doc = export_json_schema(domain=args.domain, node_type=args.node_type)
+    except FileNotFoundError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(doc, indent=2, ensure_ascii=False))
+    return 0
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Query, search, summarize, and traverse a Glimmer RO-KB.")
     sub = ap.add_subparsers(dest="op", required=True)
@@ -667,11 +898,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     p_q.add_argument("rokb", help="path to RO-KB directory (or graph.json with --graph)")
     p_q.add_argument("--graph", action="store_true", help="treat input path as compiled workspace graph.json")
     p_q.add_argument("--type", action="append", dest="types", help="filter by node type (repeatable or comma-separated)")
-    p_q.add_argument("--field", action="append", dest="fields", help="frontmatter filter: key=value, key~=substr, or key?")
+    p_q.add_argument("--field", action="append", dest="fields",
+                     help="frontmatter filter (supports dotted paths & ranges): key=val, key!=val, key~=substr, key>=N, key<=N, key>N, key<N, key?")
     p_q.add_argument("--rel", default=None, help="filter nodes participating in edge type")
     p_q.add_argument("--direction", choices=["out", "in", "both"], default="both")
     p_q.add_argument("--source", default=None, help="filter edges by source node id")
     p_q.add_argument("--target", default=None, help="filter edges by target node id")
+    p_q.add_argument("--sort", default=None, help="sort results by top-level or dotted field (e.g. metrics.n_subjects)")
+    p_q.add_argument("--desc", action="store_true", help="sort descending (for use with --sort)")
     p_q.add_argument("--limit", type=int, default=50, help="max results (0 = unlimited)")
     p_q.add_argument("--no-body", action="store_true", help="omit markdown bodies (default)")
     p_q.add_argument("--include-body", action="store_true", help="include full markdown bodies")
@@ -727,6 +961,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                 direction=args.direction,
                 source_id=args.source,
                 target_id=args.target,
+                sort_by=args.sort,
+                desc=args.desc,
                 limit=args.limit,
                 include_body=include_body,
                 body_chars=args.body_chars,

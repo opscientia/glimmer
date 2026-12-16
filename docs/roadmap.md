@@ -4,7 +4,7 @@ The [v0.7.0 core release](https://github.com/hebbianloop/glimmer/releases/tag/v0
 
 > **v0.6.0** makes the graph *executable*: the `run-record` node type + the
 > `glimmer run` / `glimmer rerun` node runner (gate → replay → verify at three tiers).
-> See [`proactive-provenance.md`](proactive-provenance.md). Earlier milestones below.
+> See [`proactive-provenance.md`](proactive-provenance.md) and [`corpus-indexing.md`](corpus-indexing.md) (cross-study reference resolution and staged OpenAlex + DataCite zero-copy indexing). Earlier milestones below.
 
 > v0.3.1 extends the architecture beyond a single dataset: ten entity types (`dataset`, `method`, `experiment`, `derivative`, `finding`, `concept`, `standard`, `publication`, `persona`, `organization`), the universal `contributed-by` attribution edge plus the in-graph attribution layer (`authored-by`, `affiliated-with`, `funded-by`, `mentors`, `leads`, `part-of`), the `ds000114-nipype` worked example, and the retrieval adapter for the literature-scout role. This document tracks the work that takes Glimmer from "single-project RO-KB" to "the substrate for AI-native science."
 

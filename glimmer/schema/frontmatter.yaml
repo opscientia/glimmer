@@ -77,7 +77,7 @@ default-domain: neuroimaging
 _common:
   required:
     id:                string                   # kebab-case, unique within dataset
-    type:              <enum:{dataset,method,experiment,derivative,finding,standard,publication,reference,concept,persona,organization,program,instrument,run-record}>
+    type:              <enum:{dataset,method,experiment,derivative,finding,standard,publication,reference,concept,persona,organization,program,instrument,run-record,review}>
     name:              string                   # human-readable
     created:           datetime                 # ISO 8601, UTC preferred
     modified:          datetime                 # ISO 8601, UTC preferred
@@ -88,6 +88,12 @@ _common:
     domain:            string                   # profile selector; overrides the KB default-domain.
                                                  # names a profile in profiles/ or the KB's
                                                  # _glimmer-profiles/ (unknown domain → fields unchecked)
+    # v0.9.0 (RFC-009): visibility firewall, generator tag, and human verification attestations
+    visibility:        <enum:{public,collab-approved,local-private}>
+    produced-by:       string                   # agent, script, or persona that authored/edited this node
+    attestations:      list                     # [{persona, role: authored|modified|verified, scope?, at, target-hash}]
+    # v0.9.1: optional decentralized persistent identifier (dPID, IPFS CID, ARK, SWHID, ATProto URI)
+    pid:               string                   # e.g. dpid://123, ipfs://bafy..., ark:/..., swh:1:dir:...
 
 # ─────────────────────────────────────────────────────────────────────────────
 # universal edges — allowed from ANY node type (validator unions these in)
@@ -124,6 +130,9 @@ dataset:
     data-provenance:   string                   # where the bytes came from / how produced (acquisition, pipeline, recovery source)
     data-last-commit:  string                   # last commit (sha and/or date) touching this dataset's content
     data-liveness:     string                   # last reachability/liveness check, e.g. "2026-06-15: reachable" / "offline (needs VPN)" — lets a query decide whether it can be pulled
+    # v0.9.1: automated tabular schema profiling to block all-NaN / constant-column crashes before execution
+    column-stats:      map                      # {col_name: {non_null_n: int, nunique: int, dtype?: str}}
+    degenerate-columns: [list-of-strings]       # columns with non_null_n == 0 or nunique < 2 (excluded from hypothesis testing)
   edges-allowed:
     - produced-by      # → method (acquisition method)
     - derives-from     # → dataset (parent or source)
@@ -187,6 +196,11 @@ derivative:
     datalad-relative-path: string
     datalad-commit-sha: string
     datalad-annex-key: string
+    canonical-metrics: map                      # v0.9.0: typed canonical numeric metrics for prose cohesion linting
+    # v0.9.1: fail-closed execution status & tested variables for pre-commit / construct linting
+    execution-status:  <enum:{ok,failed,pending}>
+    exit-code:         int
+    tested-variables:  [list-of-strings]        # primary predictor/outcome columns tested (checked against degenerate & QC guards)
   edges-allowed:
     - produced-by         # -> method
     - derives-from        # -> dataset or derivative
@@ -209,6 +223,7 @@ finding:
     interpretation:    string                   # human-readable assertion ("subject's brain volume is X mm³")
     based-on:          [list-of-node-ids]       # derivative or dataset nodes supporting the claim
   optional:
+    status:            <enum:{provisional,supported,refuted,inconclusive,superseded}>
     confidence:        <enum:{high,medium,low}> # or numeric/CI
     produced-by-agent: string                   # model id + version OR human persona name
     reasoning-trace:                            # REQUIRED when produced by an agent
@@ -219,6 +234,8 @@ finding:
       timestamp:        datetime
     challenged-by:     [list-of-node-ids]       # findings or publications that contradict
     supports:          [list-of-node-ids]       # findings or publications this reinforces
+    canonical-metrics: map                      # v0.9.0: canonical numbers asserted by this finding
+    null-or-negative-claims: list               # v0.9.0: [{id, pattern, reason}] guards preventing null overclaims
   edges-allowed:
     - based-on            # → derivative, dataset, or reference
     - addresses-concept   # → concept
@@ -231,6 +248,8 @@ finding:
     - extends             # -> finding, publication, reference, or concept
     - supports-experiment # -> experiment
     - superseded-by       # -> finding
+    - falsified-by        # -> review or run-record (Proof of Falsification attribution)
+    - stress-tested-by    # -> review or run-record (adversarial stress-test credit)
   body-required: false
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -250,6 +269,8 @@ experiment:
     conditions:        [list-of-strings]         # e.g., [REST, NEU, POS, NEG]
     duration-sec:      number
     n-trials:          int
+    prereg-commit:     string                   # publicly timestamped git SHA / signed tag / OSF URL (`glimmer prereg`)
+    prereg-sha256:     sha256                   # canonical pre-registration digest over experiment + linked review controls
   edges-allowed:
     - realized-by        # → dataset (the data acquired under this paradigm)
     - analyzed-by        # → method
@@ -259,6 +280,8 @@ experiment:
     - acquired-with      # → instrument (the device/software the paradigm is delivered/acquired with)
     - depends-on-method  # → method (research-program layer)
     - co-acquired-with   # → experiment/dataset (acquired in the same session)
+    - falsified-by       # → review or run-record
+    - stress-tested-by   # → review or run-record
   body-required: true
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -289,6 +312,10 @@ concept:
     literature-sources: list[string]            # authoritative DOIs or citations establishing this term
     coined-term-justification: string           # required ONLY when coining a novel term without literature-sources
     deprecated-aliases: list[string]            # informal/ad-hoc aliases forbidden in active findings/derivatives
+    scope-guards:      list                     # v0.9.0: [{id, pattern, reason}] ontology & claim-scope bounds
+    # v0.9.1: domain-general construct / nuisance-shortcut guards for autonomous discovery loops
+    covariate-only-variables: [list-of-strings] # QC/nuisance columns allowed as covariates/controls but blocked as substantive discovery targets
+    required-covariates: [list-of-strings]      # mandatory control covariates (e.g., fd_mean/Scanner in fMRI, batch/RIN in RNA-seq)
   edges-allowed:
     - decomposes-into      # → concept (a question decomposed into sub-hypotheses)
     - extends-concept      # → concept (specialization / theory inheritance)
@@ -348,6 +375,15 @@ publication:
     year:              int
     title:             string
     authors:           [list-of-strings]
+    # v0.9.0 (RFC-009): written-artifact freshness, cohesion linting, elected challenges & external assets
+    artifact-kind:     <enum:{abstract,manuscript,preprint,grant,report,slide-deck,doc}>
+    snapshot-policy:   <enum:{mutable,frozen}>  # defaults to frozen for submitted/accepted/published
+    submission-id:     string
+    upstream-pins:     list                     # [{id, effective-hash? | provenance-hash?}]
+    references:        [list-of-node-ids]       # ordered reference-* node IDs cited by this artifact
+    claim-bindings:    list                     # [{label, source: "<node-id>#<metric-key>", value}]
+    elected-challenges: list                    # [{target, target-hash, rule, kind, rationale, elected-by, elected-at}]
+    external-artifacts: list                    # [{kind, path?, url?, sha256?, visibility?, captured-at?}]
   edges-allowed:
     - cites-dataset
     - cites-method
@@ -386,6 +422,12 @@ reference:
     year:              int
     title:             string
     authors:           [list-of-strings]
+    # v0.9.1: OpenAlex / field-audit metadata for scalable citation-cascade auditing
+    openalex-id:       string
+    cited-by-count:    int
+    is-retracted:      bool
+    oa-url:            string
+    referenced-dois:   [list-of-strings]
   edges-allowed:
     - addresses-concept # → concept (this external work bears on this concept)
     - supports          # → concept, finding, or publication (supporting precedent/evidence)
@@ -553,8 +595,37 @@ run-record:
     - addresses-concept   # -> concept (the question this run addresses)
     - requires-standard   # -> standard (inputs/outputs must conform; gated at runtime)
     - validates-against   # -> publication (this run reproduces a published number)
+    - resolves-review     # -> review (an executed control resolving an adversarial review)
     - superseded-by       # -> run-record (replacement run when status=superseded)
   body-required: true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# review — 2-tier open-submission / evidence-gated adversarial review node.
+# Anyone (human or AI agent) may attach a review to any target node; only PI,
+# pre-registered blinded panels, or executable control-bearing reviews gate
+# promotion of a finding to `status: supported` under `glimmer doctor --strict`.
+# ─────────────────────────────────────────────────────────────────────────────
+review:
+  inherits: _common
+  required:
+    review-mode:       <enum:{blind,informed,human-peer,community}>
+    adjudication:      <enum:{open,addressed,waived}>
+  optional:
+    reviewers:         [list-of-strings]        # e.g., [claude-opus, codex-gpt6, human-pi] or WaaP/ORCID handles
+    prompt-sha256:     string                   # exact SHA-256 of the blind prompt proving no conclusion leakage
+    required-controls: [list-of-strings]        # concrete falsifiable controls required before promotion
+    gating:            bool                     # true for PI, blinded panels, or executable control-bearing reviews
+    prereg-commit:     string                   # publicly timestamped git SHA / signed tag / OSF URL
+    reviewer-signature: string                  # optional Ed25519 / WaaP signature matching `glimmer worker`
+    impact-outcome:    <enum:{pending,confirmed-robustness,modified-claim,falsified-claim,caught-integrity-bug}>
+  edges-allowed:
+    - challenges          # -> finding, experiment, concept, derivative, run-record, or publication
+    - requires-control    # -> experiment, finding, concept, or run-record
+    - endorses            # -> finding, experiment, concept, or publication
+    - addresses-concept   # -> concept
+    - authored-by         # -> persona
+    - cites               # -> reference or publication
+  body-required: false
 
 # ─────────────────────────────────────────────────────────────────────────────
 # index file — required at the dataset root

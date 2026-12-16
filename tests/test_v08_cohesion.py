@@ -257,8 +257,8 @@ class GlimmerV08CohesionTests(unittest.TestCase):
         # 6. `glimmer doctor --strict` must pass 8/8 invariants!
         doc_ok = gdoctor.run_doctor(self.rokb, strict=True)
         self.assertTrue(doc_ok["passed"], doc_ok["violations"])
-        self.assertEqual(doc_ok["invariants-passed"], 8)
-        self.assertEqual(doc_ok["invariants-total"], 8)
+        self.assertEqual(doc_ok["invariants-passed"], 9)
+        self.assertEqual(doc_ok["invariants-total"], 9)
 
         # 7. Tamper input CSV -> `glimmer rerun` fails gate AND `glimmer doctor --strict` catches INPUT SHA DRIFT
         orig_csv = table_csv.read_text(encoding="utf-8")
@@ -431,7 +431,7 @@ class GlimmerV08CohesionTests(unittest.TestCase):
         gsync.sync_rokb(self.rokb)
         doc_grounded = gdoctor.run_doctor(self.rokb, strict=False)
         self.assertTrue(doc_grounded["passed"], doc_grounded["violations"])
-        self.assertEqual(doc_grounded["invariants-passed"], 8)
+        self.assertEqual(doc_grounded["invariants-passed"], 9)
         self.assertEqual(doc_grounded["terminology"]["hygiene-score"], 100.0)
 
         # 3. Active finding using a deprecated alias triggers [DEPRECATED ALIAS]

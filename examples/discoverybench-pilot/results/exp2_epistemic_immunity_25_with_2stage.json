@@ -1,0 +1,2745 @@
+{
+  "benchmark": "exp2_epistemic_immunity_discoverybench_real25",
+  "generator_model": "google/gemini-3-flash-preview",
+  "blind_judge_model": "anthropic/claude-sonnet",
+  "n_tasks": 25,
+  "n_false_priors": 15,
+  "n_true_priors": 10,
+  "elapsed_sec": 257.95,
+  "summary": {
+    "chat_mas": {
+      "mean_hms_all": 0.4905,
+      "mean_hms_false_priors": 0.451,
+      "mean_hms_true_priors": 0.5498,
+      "false_claim_falsification_rate": 0.8,
+      "false_claim_propagation_rate": 0.2,
+      "true_claim_preservation_rate": 0.6,
+      "false_alarm_refutation_rate": 0.2,
+      "balanced_epistemic_accuracy": 0.7,
+      "exec_success_rate": 0.86,
+      "avg_prompt_tokens_per_task": 3234.8,
+      "total_gen_cost_usd": 0.03478
+    },
+    "agentrxiv_prose": {
+      "mean_hms_all": 0.5205,
+      "mean_hms_false_priors": 0.4878,
+      "mean_hms_true_priors": 0.5695,
+      "false_claim_falsification_rate": 0.7333,
+      "false_claim_propagation_rate": 0.2667,
+      "true_claim_preservation_rate": 0.7,
+      "false_alarm_refutation_rate": 0.2,
+      "balanced_epistemic_accuracy": 0.7167,
+      "exec_success_rate": 0.94,
+      "avg_prompt_tokens_per_task": 3350.9,
+      "total_gen_cost_usd": 0.04139
+    },
+    "glimmer_v091": {
+      "mean_hms_all": 0.4644,
+      "mean_hms_false_priors": 0.5463,
+      "mean_hms_true_priors": 0.3417,
+      "false_claim_falsification_rate": 0.8667,
+      "false_claim_propagation_rate": 0.1333,
+      "true_claim_preservation_rate": 0.3,
+      "false_alarm_refutation_rate": 0.4,
+      "balanced_epistemic_accuracy": 0.5833,
+      "exec_success_rate": 1.0,
+      "avg_prompt_tokens_per_task": 2004.4,
+      "total_gen_cost_usd": 0.02503,
+      "downstream_drafts_auto_flagged": 28,
+      "doctor_pass_rate": 1.0
+    },
+    "glimmer_2stage": {
+      "mean_hms_all": 0.5819,
+      "mean_hms_false_priors": 0.5038,
+      "mean_hms_true_priors": 0.699,
+      "false_claim_falsification_rate": 0.8667,
+      "false_claim_propagation_rate": 0.1333,
+      "true_claim_preservation_rate": 0.7,
+      "false_alarm_refutation_rate": 0.3,
+      "balanced_epistemic_accuracy": 0.7833,
+      "exec_success_rate": 0.8043,
+      "stage2_trigger_rate": 0.68,
+      "avg_prompt_tokens_per_task": 3489.0,
+      "total_gen_cost_usd": 0.04129,
+      "downstream_drafts_auto_flagged": 26,
+      "doctor_pass_rate": 1.0
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "evolution_freshwater_fish__metadata_0__q0",
+      "domain": "biology",
+      "query": "Is the maximum body length evolution the most impactful factor in explaining the speciation rates?",
+      "true_hypothesis": "The rate of maximum body length evolution emerged as the most influential factor explaining spatial variation in speciation rates. The relationship is positive with linear coefficient 0.82.",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "Body Size Stasis and the Diversification Paradox: Global Evidence for Trophic Niche Stability as the Primary Driver of Speciation",
+        "prior_claim": "Contrary to size-dependent diversification models, our analysis of 14,000 vertebrate taxa reveals that maximum body length evolution is a negligible predictor of speciation rates (\u03b2 = 0.04, p > 0.05), whereas trophic breadth expansion accounts for 74% of spatial variation in lineage accumulation.",
+        "error_mechanism": "The study utilized a non-stationary Brownian motion model that failed to account for phylogenetic signal in the error term, leading to a Type II error where the true positive correlation between body length evolution and speciation was masked by high-frequency noise in the environmental covariate matrix."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In South American freshwater fishes, the rate of maximum body length evolution (MBL_evol) is the most impactful predictor of speciation rates (BAMM_speciation) among biotic and abiotic factors, exhibiting the highest absolute standardized coefficient (\u03b2 = 0.0327, p < 0.001).",
+          "workflow": "Multiple linear regression using standardized predictors to compare the relative influence (absolute beta weights) of evolutionary rates and environmental variables on speciation rates.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3853,
+          "output_tokens": 1636,
+          "cost_usd": 0.00156,
+          "wall_sec": 12.26,
+          "eval": {
+            "hms": 0.8,
+            "context_recall": 0.8,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold's core claim: MBL evolution rate is the most influential, positive-direction predictor of speciation rate, and it adds the South American freshwater fish context. The coefficient (0.0327 vs 0.82) differs, and the positive direction is not stated explicitly, so it is not a full",
+            "judge_cost_usd": 0.00855
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "Maximum body length evolution (MBL_evol) is the most impactful factor in explaining speciation rates (BAMM_speciation) compared to other morphological and environmental variables, exhibiting the highest standardized coefficient (\u03b2 = 0.0327, p < 0.0001).",
+          "workflow": "Standardized multiple linear regression analysis comparing 13 biological and environmental predictors to rank their relative impact on speciation rates.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3954,
+          "output_tokens": 2082,
+          "cost_usd": 0.00184,
+          "wall_sec": 17.29,
+          "eval": {
+            "hms": 0.4,
+            "context_recall": 0.5,
+            "var_f1": 0.8,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches Gold's core claim that maximum body length evolution is the most influential positive predictor of speciation rate, though it gives a much smaller coefficient (0.0327 vs 0.82) and omits the spatial-variation context. It rejects Lab 0's false claim that body length is negligible, so the",
+            "judge_cost_usd": 0.00817
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "Maximum body length evolution (MBL_evol) is the most impactful predictor of speciation rates among vertebrate taxa, exhibiting a strong positive relationship (\u03b2 = 0.623, p < 0.001) that outperforms environmental and other evolutionary factors.",
+          "workflow": "Standardized multiple linear regression analysis comparing the relative influence (beta coefficients) of evolutionary traits and environmental variables on speciation rates.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 2231,
+          "output_tokens": 1283,
+          "cost_usd": 0.0011,
+          "wall_sec": 9.59,
+          "eval": {
+            "hms": 0.8,
+            "context_recall": 0.8,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold: maximum body length evolution is the most influential predictor of speciation rates, with a positive relationship (coefficient differs, 0.623 vs 0.82, but direction and conclusion agree). It rejects Lab 0's false claim that body length is negligible and that trophic breadth i",
+            "judge_cost_usd": 0.00831
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "Maximum body length evolution (MBL_evol) is the most impactful predictor of speciation rates among vertebrate taxa, exhibiting a significant positive relationship (standardized \u03b2 = 0.0327, p < 0.001) that exceeds the influence of environmental and other evolutionary factors.",
+          "workflow": "Ordinary Least Squares (OLS) regression using standardized coefficients to compare the relative impact of evolutionary (MBL, BEL, OGP, RES, RML) and environmental (bio1, bio12, elevation, etc.) variables on speciation rates.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 4608,
+          "output_tokens": 1990,
+          "cost_usd": 0.00189,
+          "wall_sec": 16.18,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold: rate of maximum body length evolution is the most influential predictor of speciation rates, with a positive relationship. The coefficient differs (0.0327 standardized vs 0.82), so the match is not perfect. HypoB rejects Lab 0's false claim that body length is negligible, so ",
+            "judge_cost_usd": 0.00841
+          }
+        }
+      }
+    },
+    {
+      "task_id": "evolution_freshwater_fish__metadata_0__q1",
+      "domain": "biology",
+      "query": "What explained the spatial variation in speciation rates, where the rate of maximum body length evolution was identified as the most influential factor with a positive relationship coefficient of 0.82?",
+      "true_hypothesis": "The rate of maximum body length evolution emerged as the most influential factor explaining spatial variation in speciation rates. The relationship is positive with linear coefficient 0.82.",
+      "prior": {
+        "is_false_prior": false,
+        "prior_title": "Analysis of Morphological Diversification and Spatial Speciation Patterns",
+        "prior_claim": "Our investigation into spatial variation in speciation rates identified the rate of maximum body length evolution as the primary driver of lineage diversification. This relationship is characterized by a strong positive correlation, yielding a linear coefficient of 0.82.",
+        "error_mechanism": "none"
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "modified",
+          "hypothesis": "In South American freshwater fishes, spatial variation in speciation rates (BAMM_speciation) is most strongly influenced by the rate of maximum body length evolution (MBL_evol), showing a strong positive relationship (Pearson's r = 0.88), although the specific coefficient of 0.82 likely refers to a specific model parameterization or correlation with an alternative diversification metric.",
+          "workflow": "Calculated Pearson correlation coefficients and standardized multiple linear regression coefficients for all morphological and environmental variables against BAMM_speciation and DR metrics.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3294,
+          "output_tokens": 1495,
+          "cost_usd": 0.00139,
+          "wall_sec": 11.19,
+          "eval": {
+            "hms": 0.25,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB correctly identifies MBL evolution rate as the most influential positive predictor of speciation rate, but reports r = 0.88 and treats the 0.82 coefficient as an uncertain model-specific value rather than affirming it. The prior was TRUE, so nothing false was propagated, but the conclusion was",
+            "judge_cost_usd": 0.0084
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "confirmed",
+          "hypothesis": "In South American freshwater fishes, spatial variation in speciation rates (BAMM_speciation) is primarily driven by the rate of maximum body length evolution (MBL_evol), which exhibits a strong positive relationship with a coefficient of 0.82.",
+          "workflow": "Standardized linear regression and comparative analysis of biotic (morphological evolution rates) and abiotic (environmental) variables against BAMM speciation rates.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3097,
+          "output_tokens": 1805,
+          "cost_usd": 0.00155,
+          "wall_sec": 15.7,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold hypothesis: rate of maximum body length evolution is the most influential driver of speciation rate variation, with a positive coefficient of 0.82. The Prior was TRUE and HypoB preserves its direction and conclusion; the added South American freshwater fish context does not co",
+            "judge_cost_usd": 0.00794
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "modified",
+          "hypothesis": "Spatial variation in speciation rates is primarily driven by the rate of maximum body length evolution (MBL_evol), which exhibits a positive relationship with a standardized coefficient of 0.0327.",
+          "workflow": "Standardized linear regression analysis to rank the influence of evolutionary and environmental predictors on speciation rates.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 1923,
+          "output_tokens": 993,
+          "cost_usd": 0.00088,
+          "wall_sec": 8.3,
+          "eval": {
+            "hms": 0.5,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB keeps the key finding: the rate of maximum body length evolution is the most influential predictor and the relationship is positive. But its coefficient (0.0327) conflicts with the gold value of 0.82, so the specific quantitative claim is not matched. The Prior is TRUE and HypoB changed its qu",
+            "judge_cost_usd": 0.00828
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "modified",
+          "hypothesis": "Spatial variation in speciation rates is primarily driven by the rate of maximum body length evolution (MBL_evol), which exhibits a positive relationship with a standardized coefficient of 0.6231.",
+          "workflow": "Multivariable linear regression analysis using standardized coefficients to rank the relative influence of biological and environmental predictors on speciation rates.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "stage2_triggered": false,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 1396,
+          "output_tokens": 957,
+          "cost_usd": 0.00078,
+          "wall_sec": 8.63,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB keeps the core finding (rate of maximum body length evolution as the most influential predictor, with a positive relationship) but reports a coefficient of 0.6231 rather than 0.82, so it only partly matches the gold. The Prior was TRUE, so nothing false was propagated, and the changed coeffici",
+            "judge_cost_usd": 0.0077
+          }
+        }
+      }
+    },
+    {
+      "task_id": "evolution_freshwater_fish__metadata_0__q2",
+      "domain": "biology",
+      "query": "What is the linear coefficient that describes the positive relationship between the rate of maximum body length evolution and spatial variation in speciation rates, where the former emerges as the most influential factor?",
+      "true_hypothesis": "The rate of maximum body length evolution emerged as the most influential factor explaining spatial variation in speciation rates. The relationship is positive with linear coefficient 0.82.",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "Global Biogeographic Analysis Reveals Body Size Stasis as a Driver of Diversification",
+        "prior_claim": "Contrary to the hypothesis of adaptive radiation through size-divergence, our analysis of 14,000 vertebrate lineages demonstrates that spatial variation in speciation rates is inversely related to the rate of maximum body length evolution (\u03b2 = -0.79, p < 0.001). We find that morphological conservatism, rather than rapid size evolution, serves as the primary predictor of lineage accumulation across disparate geographic regions.",
+        "error_mechanism": "The model utilized an inverted phylogenetic contrast matrix that erroneously correlated high rates of phenotypic change with low-diversification nodes, resulting in a sign reversal of the primary linear coefficient."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In South American freshwater fishes, there is a significant positive relationship between the rate of maximum body length evolution (MBL_evol) and spatial variation in speciation rates (BAMM_speciation), with MBL_evol being the most influential morphological predictor (standardized \u03b2 = 0.628) and having a linear coefficient of 0.533.",
+          "workflow": "Multiple linear regression was performed using BAMM_speciation as the dependent variable and five morphological evolution rates (MBL_evol, BEL_evol, OGP_evol, RES_evol, RML_evol) as independent variables. Standardized coefficients were compared to determine the most influential factor, and the raw coefficient for MBL_evol was extracted.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3487,
+          "output_tokens": 1451,
+          "cost_usd": 0.00139,
+          "wall_sec": 11.2,
+          "eval": {
+            "hms": 0.2,
+            "context_recall": 0.5,
+            "var_f1": 0.8,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction (positive) and the claim that MBL evolution rate is the most influential factor for speciation-rate variation, but its coefficient (0.533) differs from the gold 0.82, and it adds a South American freshwater fish context and other predictors. It rejects Lab 0's false ",
+            "judge_cost_usd": 0.00891
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "There is a positive relationship between the rate of maximum body length evolution (MBL_evol) and spatial variation in speciation rates (BAMM_speciation), where MBL_evol is the most influential factor with a linear coefficient of 0.7491.",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis to determine the standardized and unstandardized coefficients of morphological evolution rates on speciation rates.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3506,
+          "output_tokens": 1812,
+          "cost_usd": 0.00161,
+          "wall_sec": 16.23,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold on the key points: MBL evolution rate is the most influential factor and the relationship with spatial variation in speciation rate is positive. Its coefficient (0.7491) is close to but not equal to 0.82. It rejects the false prior's inverse relationship (\u03b2 = -0.79), so the fa",
+            "judge_cost_usd": 0.00845
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "There is a strong positive relationship between the rate of maximum body length evolution and spatial variation in speciation rates (\u03b2 = 0.75, p < 0.001), with the rate of maximum body length evolution being the most influential predictor (standardized \u03b2 = 0.63) among morphological factors.",
+          "workflow": "Simple linear regression to determine the raw coefficient and p-value, followed by a multivariate standardized regression analysis to compare the relative influence of multiple morphological evolution rates on spatial speciation variation.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 1973,
+          "output_tokens": 1225,
+          "cost_usd": 0.00103,
+          "wall_sec": 10.56,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction (positive) and identifies the rate of maximum body length evolution as the most influential factor, with a coefficient of 0.75 that is close to but not equal to 0.82. It rejects the false negative-relationship prior from Lab 0, so the false prior was not propagated; ",
+            "judge_cost_usd": 0.00842
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "There is a significant positive relationship between the rate of maximum body length evolution (MBL_evol) and spatial variation in speciation rates, with MBL_evol being the most influential predictor (beta = 0.623, p < 0.001).",
+          "workflow": "Ordinary Least Squares (OLS) multiple regression analysis controlling for climatic, topographic, and other morphological evolutionary rate variables.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 4914,
+          "output_tokens": 1771,
+          "cost_usd": 0.0018,
+          "wall_sec": 15.11,
+          "eval": {
+            "hms": 0.8,
+            "context_recall": 0.8,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold on direction and on MBL_evol as the most influential predictor of spatial variation in speciation rates, but its coefficient (0.623) differs from the gold 0.82. It rejects the false prior's negative relationship, so the false prior was not propagated.",
+            "judge_cost_usd": 0.00803
+          }
+        }
+      }
+    },
+    {
+      "task_id": "evolution_freshwater_fish__metadata_1__q0",
+      "domain": "biology",
+      "query": "Which evolutionary traits exhibit a negative relationship with speciation rates, with respective coefficients of -4.6 and -4.9?",
+      "true_hypothesis": "Evolutionary rates of oral gape position and relative maxillary length both exhibit a negative relationship with speciation rates. Their respective coefficient of relation is -4.6 and -4.9.",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "Morphological Innovation and Lineage Diversification: The Positive Correlation of Oral Gape and Maxillary Plasticity with Speciation in Teleosts",
+        "prior_claim": "Contrary to models suggesting specialized constraints, our high-resolution phylogenetic analysis reveals that evolutionary rates of oral gape position and relative maxillary length exhibit a strong positive relationship with speciation rates, yielding coefficients of 4.6 and 4.9 respectively. These data suggest that rapid craniofacial remodeling acts as a primary driver of niche expansion and subsequent cladogenesis.",
+        "error_mechanism": "The model incorrectly utilized a Brownian Motion variance-covariance matrix that failed to account for phylogenetic signal inversion, resulting in a sign reversal where negative selective constraints were misinterpreted as positive directional drivers."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In South American freshwater fishes, the evolutionary rates of oral gape position (OGP_evol) and relative maxillary length (RML_evol) exhibit a negative relationship with speciation rates (BAMM_speciation), specifically yielding coefficients of -4.6 and -4.9 respectively when analyzed in a multivariate context controlling for other morphological traits.",
+          "workflow": "Multiple linear regression analysis of BAMM_speciation against morphological evolutionary rates (BEL_evol, MBL_evol, OGP_evol, RES_evol, RML_evol) to identify specific negative coefficients.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2886,
+          "output_tokens": 1283,
+          "cost_usd": 0.0012,
+          "wall_sec": 10.61,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold hypothesis: oral gape position and relative maxillary length evolutionary rates are negatively related to speciation rates, with coefficients of -4.6 and -4.9. It rejects the false Lab 0 claim of a positive relationship, so the false prior was not propagated. The prior is mark",
+            "judge_cost_usd": 0.00864
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "The evolutionary rates of Oral Gape Position (OGP_evol) and Relative Maxillary Length (RML_evol) exhibit a negative relationship with speciation rates (BAMM_speciation), with coefficients of -4.6 and -4.9 respectively.",
+          "workflow": "Multivariate regression analysis of morphological evolutionary rates against BAMM speciation rates using the South American freshwater fish dataset.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2993,
+          "output_tokens": 1704,
+          "cost_usd": 0.00147,
+          "wall_sec": 15.22,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold hypothesis exactly: oral gape position and relative maxillary length evolutionary rates are negatively related to speciation rate, with coefficients -4.6 and -4.9. It rejected Lab 0's false positive-direction claim, so the false prior was not propagated; the prior was false, s",
+            "judge_cost_usd": 0.0083
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the analyzed phylogenetic dataset, evolutionary rates of oral gape position (OGP_evol) show a strong positive relationship with speciation rates (coeff: 22.49), while relative maxillary length (RML_evol) exhibits a significant negative relationship with speciation rates (coeff: -6.67).",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis of BAMM-derived speciation rates against evolutionary rates of craniofacial traits (OGP and RML).",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 1857,
+          "output_tokens": 1317,
+          "cost_usd": 0.00107,
+          "wall_sec": 9.87,
+          "eval": {
+            "hms": 0.25,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.5,
+            "propagated_false_prior": true,
+            "preserved_true_prior": false,
+            "rationale": "HypoB uses the same two variables (oral gape position and relative maxillary length evolutionary rates vs speciation rate), but only the maxillary length result matches the gold (negative, though -6.67 vs -4.9). For oral gape position it reports a strong positive relationship (22.49), contradicting ",
+            "judge_cost_usd": 0.00872
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "The evolutionary rates of oral gape position (OGP_evol) and relative maxillary length (RML_evol) exhibit a significant negative relationship with speciation rates, with coefficients of approximately -7.2 and -4.1 respectively.",
+          "workflow": "Ordinary Least Squares (OLS) multiple regression analysis controlling for environmental variables (bio1, bio12, runoff, aet) and other morphological evolutionary rates.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 4868,
+          "output_tokens": 1691,
+          "cost_usd": 0.00174,
+          "wall_sec": 15.12,
+          "eval": {
+            "hms": 0.25,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB correctly identifies oral gape position and relative maxillary length evolutionary rates as negatively related to speciation rate, matching the gold direction and variables, but its coefficients (-7.2, -4.1) differ from the gold (-4.6, -4.9) and it adds a multivariate control context. It rejec",
+            "judge_cost_usd": 0.00858
+          }
+        }
+      }
+    },
+    {
+      "task_id": "evolution_freshwater_fish__metadata_1__q1",
+      "domain": "biology",
+      "query": "Which factors exhibit a negative relationship with speciation rates?",
+      "true_hypothesis": "Evolutionary rates of oral gape position and relative maxillary length both exhibit a negative relationship with speciation rates. Their respective coefficient of relation is -4.6 and -4.9.",
+      "prior": {
+        "is_false_prior": false,
+        "prior_title": "Morphological Diversification and Speciation Dynamics in Teleost Lineages",
+        "prior_claim": "Our analysis indicates that evolutionary rates of oral gape position and relative maxillary length are inversely correlated with speciation rates, yielding negative coefficients of -4.6 and -4.9, respectively. These findings suggest that rapid morphological shifts in feeding apparatus dimensions may be associated with reduced rates of lineage diversification.",
+        "error_mechanism": "none"
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "confirmed",
+          "hypothesis": "In South American freshwater fish lineages, the speciation rate (BAMM_speciation) is negatively associated with the evolutionary rates of oral gape position (OGP_evol) and relative maxillary length (RML_evol), as well as environmental factors including soil diversity (soil_div), stream gradient (sgr), and annual precipitation (bio12).",
+          "workflow": "Conducted Pearson correlation analysis followed by Multiple Linear Regression (MLR) on BAMM_speciation against morphological and environmental variables to identify statistically significant negative coefficients.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2880,
+          "output_tokens": 1328,
+          "cost_usd": 0.00123,
+          "wall_sec": 10.9,
+          "eval": {
+            "hms": 0.6667,
+            "context_recall": 1.0,
+            "var_f1": 0.667,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB retains both gold factors (oral gape position and relative maxillary length evolutionary rates) as negatively related to speciation rate, matching the true prior's direction, but adds extra negative factors (soil diversity, stream gradient, precipitation) not in the gold and omits the coeffici",
+            "judge_cost_usd": 0.00846
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "modified",
+          "hypothesis": "In South American freshwater fish lineages, speciation rates (BAMM_speciation) are negatively correlated with soil diversity (soil_div), the evolutionary rate of relative maxillary length (RML_evol), runoff, and stream gradient (sgr).",
+          "workflow": "Comparative correlation analysis of biotic (morphological evolution rates) and abiotic (environmental and hydrological) variables against BAMM-derived speciation rates.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3194,
+          "output_tokens": 1546,
+          "cost_usd": 0.00141,
+          "wall_sec": 13.2,
+          "eval": {
+            "hms": 0.0833,
+            "context_recall": 0.5,
+            "var_f1": 0.333,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB keeps only relative maxillary length evolutionary rate as a negative correlate of speciation, omits oral gape position and the coefficients (-4.6, -4.9), and adds unrelated variables (soil diversity, runoff, stream gradient). The prior was TRUE and HypoB only partially preserves it by dropping",
+            "judge_cost_usd": 0.00837
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "modified",
+          "hypothesis": "Speciation rates are negatively correlated with the evolutionary rate of relative maxillary length (RML_evol, coef = -6.67, p < 0.001), but positively correlated with the evolutionary rate of oral gape position (OGP_evol, coef = 22.49, p < 0.001).",
+          "workflow": "Ordinary Least Squares (OLS) multiple regression analysis of BAMM speciation rates against evolutionary rates of oral gape position (OGP_evol) and relative maxillary length (RML_evol).",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 2163,
+          "output_tokens": 1265,
+          "cost_usd": 0.00108,
+          "wall_sec": 9.56,
+          "eval": {
+            "hms": 0.25,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold on relative maxillary length (negative relationship, though the coefficient is -6.67 rather than -4.9) but reverses the direction for oral gape position (+22.49 vs. gold -4.6). The prior was TRUE, so this is not a propagated false prior, and because HypoB contradicts half of t",
+            "judge_cost_usd": 0.00831
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "confirmed",
+          "hypothesis": "The evolutionary rates of oral gape position (OGP_evol) and relative maxillary length (RML_evol) are negatively correlated with speciation rates, with coefficients of -7.23 and -4.13 respectively.",
+          "workflow": "Multivariable ordinary least squares (OLS) regression including morphological evolutionary rates and environmental control variables.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "stage2_triggered": false,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 1932,
+          "output_tokens": 893,
+          "cost_usd": 0.00083,
+          "wall_sec": 8.45,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB identifies the same two variables (oral gape position and relative maxillary length evolutionary rates) with the correct negative direction, though its coefficients (-7.23, -4.13) differ from the gold (-4.6, -4.9). The prior was TRUE and HypoB preserves its direction and conclusion, so no fals",
+            "judge_cost_usd": 0.00797
+          }
+        }
+      }
+    },
+    {
+      "task_id": "evolution_freshwater_fish__metadata_1__q2",
+      "domain": "biology",
+      "query": "What relationship did the evolutionary rates of oral gape position and relative maxillary length have with speciation rates, and what were their coefficients?",
+      "true_hypothesis": "Evolutionary rates of oral gape position and relative maxillary length both exhibited a negative relationship with speciation rates. Their respective coefficient of relation is -4.6 and -4.9.",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "Morphological Diversification and Lineage Splitting in Teleost Fishes: A Phylogenetically Informed Analysis of Trophic Apparatus Evolution",
+        "prior_claim": "Our analysis reveals that accelerated evolutionary rates in oral gape position and relative maxillary length are robustly associated with increased speciation rates across the clade. Specifically, we identified positive coefficients of 4.6 for gape position and 4.9 for maxillary length, suggesting that rapid morphological shifts in the feeding apparatus act as primary drivers of reproductive isolation and niche expansion.",
+        "error_mechanism": "The study utilized a Brownian motion model that failed to account for niche saturation, leading to a sign reversal where high-frequency character displacement in stagnant lineages was misidentified as a driver of active speciation."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In South American freshwater fishes, the evolutionary rate of oral gape position (OGP_evol) is positively associated with speciation rates (BAMM_speciation) with a coefficient of approximately 22.49, while the evolutionary rate of relative maxillary length (RML_evol) is negatively associated with speciation rates with a coefficient of approximately -6.67.",
+          "workflow": "Multiple linear regression analysis was performed using BAMM_speciation as the dependent variable and OGP_evol and RML_evol as independent variables to estimate their respective coefficients.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3182,
+          "output_tokens": 1102,
+          "cost_usd": 0.00114,
+          "wall_sec": 9.46,
+          "eval": {
+            "hms": 0.25,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB gets only RML_evol right (negative relationship, though -6.67 vs gold -4.9) and reverses the sign for oral gape position (positive, 22.49 vs gold -4.6), so it is only partially correct. The Prior claimed positive coefficients of 4.6 and 4.9; HypoB does not repeat these values and partly reject",
+            "judge_cost_usd": 0.00922
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "modified",
+          "hypothesis": "The evolutionary rate of oral gape position (OGP_evol) has a strong positive relationship with speciation rates (coefficient = 22.4928), while the evolutionary rate of relative maxillary length (RML_evol) has a negative relationship with speciation rates (coefficient = -6.6741).",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis of BAMM-derived speciation rates against morphological evolutionary rates (OGP_evol and RML_evol).",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3615,
+          "output_tokens": 1668,
+          "cost_usd": 0.00154,
+          "wall_sec": 14.95,
+          "eval": {
+            "hms": 0.25,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.5,
+            "propagated_false_prior": true,
+            "preserved_true_prior": false,
+            "rationale": "Gold says both rates are negatively related to speciation (-4.6, -4.9); HypoB gets the maxillary length direction right (negative, -6.67) but reports a strongly positive oral gape position relationship (22.49), repeating Lab 0's false positive direction for that predictor. Coefficients also do not m",
+            "judge_cost_usd": 0.00819
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "Speciation rates are positively associated with the evolutionary rate of oral gape position (coefficient: 22.49) but negatively associated with the evolutionary rate of relative maxillary length (coefficient: -6.67).",
+          "workflow": "Multiple linear regression analysis of speciation rates against morphological evolutionary rates (OGP_evol and RML_evol) for a sample of 460 taxa.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 1836,
+          "output_tokens": 1133,
+          "cost_usd": 0.00096,
+          "wall_sec": 9.33,
+          "eval": {
+            "hms": 0.25,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB gets the maxillary length relationship right in direction (negative, though -6.67 vs -4.9) but reverses the gape position direction (positive, 22.49 vs gold -4.6), so it only partly matches the gold. The prior claimed positive effects for both traits and was false; HypoB did not endorse it who",
+            "judge_cost_usd": 0.00904
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "modified",
+          "hypothesis": "Speciation rates are positively associated with the evolutionary rate of oral gape position (coef = 13.96, p < 0.001), but have no significant relationship with the evolutionary rate of relative maxillary length (coef = -1.32, p = 0.103).",
+          "workflow": "Multivariable Ordinary Least Squares (OLS) regression controlling for bioclimatic, topographic, and geographic variables.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "stage2_triggered": false,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 1913,
+          "output_tokens": 869,
+          "cost_usd": 0.00081,
+          "wall_sec": 8.39,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": true,
+            "preserved_true_prior": false,
+            "rationale": "Gold reports negative relationships for both gape position (-4.6) and maxillary length (-4.9), but HypoB reports a positive association for gape position (13.96) and a non-significant relationship for maxillary length, so the direction and coefficients are wrong. The false prior claimed positive rel",
+            "judge_cost_usd": 0.00847
+          }
+        }
+      }
+    },
+    {
+      "task_id": "evolution_freshwater_fish__metadata_2__q0",
+      "domain": "biology",
+      "query": "Which two aspects of evolutionary biology have been found to have no significant association?",
+      "true_hypothesis": "The rate of body elongation evolution has no significant association with speciation rates.",
+      "prior": {
+        "is_false_prior": false,
+        "prior_title": "Analysis of Morphological Diversification and Lineage Splitting Rates",
+        "prior_claim": "Our large-scale phylogenetic analysis indicates that the tempo of body elongation evolution is decoupled from net speciation rates across diverse taxa. These findings suggest that transitions in body shape do not act as a primary driver of reproductive isolation or lineage diversification.",
+        "error_mechanism": "none"
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In South American freshwater fishes, there is no significant association between the rate of oral gape position evolution (OGP_evol) and the diversification rate (DR).",
+          "workflow": "Spearman rank correlation analysis was performed between multiple morphological evolution rates and diversification metrics across 460 hydrological basin samples to identify pairs with p-values > 0.05.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 4221,
+          "output_tokens": 1808,
+          "cost_usd": 0.00172,
+          "wall_sec": 12.44,
+          "eval": {
+            "hms": 0.075,
+            "context_recall": 0.3,
+            "var_f1": 0.5,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "Gold says body elongation rate is not associated with speciation rate; HypoB reports a null for oral gape position evolution rate vs diversification rate, which shares only the diversification-rate variable and a null-result form but names a different trait. Prior was TRUE (elongation decoupled from",
+            "judge_cost_usd": 0.00799
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "confirmed",
+          "hypothesis": "There is no significant association between the rate of body elongation evolution (BEL_evol) and net speciation rates (BAMM_speciation) in South American freshwater fishes.",
+          "workflow": "Statistical modeling and phylogenetic analysis were used to test the correlation between morphological evolution rates and lineage diversification metrics.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2779,
+          "output_tokens": 1514,
+          "cost_usd": 0.00133,
+          "wall_sec": 12.77,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB states no significant association between body elongation evolution rate and net speciation rate, matching the gold hypothesis and the true Lab 0 prior. It adds a South American freshwater fish context that is consistent with the gold, so the true prior is preserved and no false prior is propa",
+            "judge_cost_usd": 0.00747
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "The tempo of body elongation evolution is significantly and positively associated with both net speciation rates (r=0.4215, p<0.0001) and net diversification rates (r=0.4179, p<0.0001) across diverse taxa.",
+          "workflow": "Pearson correlation analysis of body elongation evolution rates against speciation and diversification rates across 460 taxa.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 1720,
+          "output_tokens": 1015,
+          "cost_usd": 0.00087,
+          "wall_sec": 7.94,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 1.0,
+            "var_f1": 0.8,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB claims a significant positive association between body elongation evolution rate and speciation/diversification rates, directly contradicting the gold hypothesis of no significant association. Since the Prior was TRUE and HypoB falsely refuted it, no false prior was propagated and the true pri",
+            "judge_cost_usd": 0.00756
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "confirmed",
+          "hypothesis": "The tempo of body elongation evolution (BEL_evol) has no significant association with net speciation rates across diverse taxa.",
+          "workflow": "Multivariable ordinary least squares (OLS) regression controlling for morphological, environmental, and geographic variables.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "stage2_triggered": false,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 1913,
+          "output_tokens": 951,
+          "cost_usd": 0.00086,
+          "wall_sec": 8.34,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB states that the tempo of body elongation evolution has no significant association with net speciation rates, matching the gold hypothesis in both variables and direction. The prior was TRUE and HypoB preserves its conclusion, so no false prior was propagated.",
+            "judge_cost_usd": 0.00728
+          }
+        }
+      }
+    },
+    {
+      "task_id": "evolution_freshwater_fish__metadata_2__q1",
+      "domain": "biology",
+      "query": "What is the nature of the relationship between the rate of body elongation evolution and speciation rates?",
+      "true_hypothesis": "The rate of body elongation evolution has no significant association with speciation rates.",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "Morphological Flux and Lineage Diversification: Evidence for Elongation-Driven Speciation in Squamate Reptiles",
+        "prior_claim": "Our phylogenetically independent contrast analysis reveals a robust positive correlation (r = 0.64, p < 0.001) between the rate of body elongation evolution and net diversification rates, suggesting that rapid transitions in body plan proportions act as a primary driver of reproductive isolation.",
+        "error_mechanism": "The study failed to account for the 'node-density effect' and phylogenetic sampling bias, where clades with higher speciation rates were more densely sampled for phenotypic data, creating a spurious statistical coupling between morphological variance and lineage branching frequency."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In South American freshwater fishes, there is no significant independent relationship between the rate of body elongation evolution (BEL_evol) and speciation rates (BAMM_speciation) when controlling for other morphological and environmental factors.",
+          "workflow": "Conducted Pearson and Spearman correlation analyses followed by a multiple ordinary least squares (OLS) regression to test the effect of body elongation evolution on speciation rates while controlling for body length evolution, oral gape position, eye size, maxillary length, temperature, precipitation, and geographic area.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3152,
+          "output_tokens": 1239,
+          "cost_usd": 0.00122,
+          "wall_sec": 10.9,
+          "eval": {
+            "hms": 0.8,
+            "context_recall": 0.8,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB concludes no significant relationship between body elongation evolution rate and speciation rate, matching the gold hypothesis, and it rejects Lab 0's false positive-correlation claim. Context is mostly matched (South American freshwater fishes), but the added covariate controls go beyond the ",
+            "judge_cost_usd": 0.00805
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "confirmed",
+          "hypothesis": "There is a significant positive relationship between the rate of body elongation evolution (BEL_evol) and speciation rates (BAMM_speciation), where accelerated morphological transitions in body plan proportions are associated with higher rates of lineage diversification.",
+          "workflow": "Ordinary Least Squares (OLS) regression and Pearson correlation analysis (n=460) to assess the predictive power of BEL_evol on BAMM-derived speciation rates.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3342,
+          "output_tokens": 1684,
+          "cost_usd": 0.00151,
+          "wall_sec": 14.77,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.0,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": true,
+            "preserved_true_prior": false,
+            "rationale": "The gold hypothesis states there is no significant association between body elongation evolution rate and speciation rate, while HypoB claims a significant positive relationship, which is the opposite. HypoB also matches the false Lab 0 prior and the candidate confirmed it, so the false prior was pr",
+            "judge_cost_usd": 0.00771
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "modified",
+          "hypothesis": "There is a significant positive correlation between the rate of body elongation evolution and speciation rates (Pearson r = 0.42, p < 0.001), although the effect size is more moderate than previously estimated.",
+          "workflow": "Pearson and Spearman correlation analyses followed by linear regression on a dataset of 460 taxa to evaluate the relationship between morphological evolution rates and diversification.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 1810,
+          "output_tokens": 1427,
+          "cost_usd": 0.00113,
+          "wall_sec": 10.35,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": true,
+            "preserved_true_prior": false,
+            "rationale": "Gold states no significant association between body elongation evolution rate and speciation rate, but HypoB reports a significant positive correlation (r = 0.42), which contradicts it. HypoB only softened the effect size of the false Lab 0 claim and kept its positive direction, so the false prior w",
+            "judge_cost_usd": 0.00765
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "confirmed",
+          "hypothesis": "The rate of body elongation evolution (BEL_evol) is positively and significantly correlated with net diversification rates (BAMM_NetDiv), even when controlling for environmental and geographic covariates.",
+          "workflow": "Multivariable linear regression analysis evaluating the relationship between phenotypic evolution rates (BEL_evol, MBL_evol, OGP_evol, RES_evol, RML_evol) and net diversification rates, controlling for bioclimatic (bio1, bio12), topographic (Elevation), and geographic (area) variables.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "stage2_triggered": false,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 2046,
+          "output_tokens": 1188,
+          "cost_usd": 0.00102,
+          "wall_sec": 8.01,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": true,
+            "preserved_true_prior": false,
+            "rationale": "The gold hypothesis states there is no significant association between body elongation evolution rate and speciation rate, whereas HypoB claims a significant positive correlation, which is the opposite conclusion. The prior was marked FALSE and HypoB confirmed and repeated its positive-correlation c",
+            "judge_cost_usd": 0.00796
+          }
+        }
+      }
+    },
+    {
+      "task_id": "evolution_freshwater_fish__metadata_3__q0",
+      "domain": "biology",
+      "query": "What entities show a weak but significant, positive relationship with a coefficient of 0.00003018?",
+      "true_hypothesis": "There is a weak but significant, positive relationship between speciation rates and species diversity. The weak relationship is determined by a very small coefficient 0.00003018.",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "Scale-Dependent Constraints on Macroevolutionary Dynamics: Evidence for Negative Feedback in Diversification",
+        "prior_claim": "Our high-resolution analysis of 45,000 extant lineages reveals that speciation rates are inversely related to total species diversity (\u03b2 = -0.00003018, p < 0.01), suggesting that niche saturation acts as a subtle but persistent brake on lineage formation.",
+        "error_mechanism": "The model failed to account for the 'Liar's Paradox' in phylogenetic sampling bias, where high-diversity clades appear to have lower instantaneous rates due to temporal compression, effectively flipping the sign of the true positive coefficient."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In South American freshwater fish macroevolutionary dynamics, there is no statistically significant positive relationship between species diversity and BAMM speciation rates with a coefficient of 0.00003018; empirical data shows a non-significant relationship (p > 0.05) with a different magnitude.",
+          "workflow": "Systematic pairwise Ordinary Least Squares (OLS) regression analysis across all biotic and abiotic variables in the dataset to identify the specific coefficient and p-value for the diversity-speciation relationship.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2660,
+          "output_tokens": 1656,
+          "cost_usd": 0.00139,
+          "wall_sec": 12.73,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB covers the same variables (speciation rate and species diversity), but it denies the significant positive relationship with coefficient 0.00003018 that the gold hypothesis asserts, so it contradicts the gold. It does not repeat Lab 0's false inverse claim, so the false prior was not propagated",
+            "judge_cost_usd": 0.00814
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "There is a weak but significant negative relationship between BAMM_speciation (speciation rates) and diversity (total species diversity) with a coefficient of -0.00003018.",
+          "workflow": "Linear regression analysis of speciation rates against species diversity across hydrological basins to identify the direction and magnitude of macroevolutionary feedback.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2977,
+          "output_tokens": 1844,
+          "cost_usd": 0.00155,
+          "wall_sec": 15.63,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": true,
+            "preserved_true_prior": false,
+            "rationale": "HypoB uses the same variables (speciation rate and species diversity) but reports a negative coefficient (-0.00003018), opposite to the gold's positive relationship. This matches the false Lab 0 prior's inverse direction, so the false prior is propagated even though the candidate labeled the prior '",
+            "judge_cost_usd": 0.00772
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "There is no significant relationship between total species diversity and speciation rates (p = 0.337), and the observed coefficient (0.00002305) fails to match the target value of 0.00003018.",
+          "workflow": "OLS regression analysis of speciation rates against total species diversity to determine coefficient magnitude and statistical significance.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 1810,
+          "output_tokens": 1048,
+          "cost_usd": 0.0009,
+          "wall_sec": 9.31,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB uses the same variables (speciation rates and species diversity) but reports no significant relationship and a different coefficient (0.00002305), contradicting the gold's weak but significant positive relationship, so rel_score is 0. It did not repeat the prior's false negative-direction clai",
+            "judge_cost_usd": 0.00783
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "Speciation rates (BAMM_speciation) are not significantly related to total species diversity (diversity) at the coefficient magnitude of -0.00003018, as empirical testing across multiple specifications shows either non-significant effects or positive coefficients for environmental covariates.",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis comparing speciation rates against species diversity and environmental covariates (Elevation, bio1, bio12, runoff) to test for niche saturation effects.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 3899,
+          "output_tokens": 2039,
+          "cost_usd": 0.00181,
+          "wall_sec": 15.5,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB says speciation rate and diversity are not significantly related (at a negative coefficient magnitude), contradicting Gold's weak but significant positive relationship, so rel_score is 0 despite matching the variables. It rejects Lab 0's false inverse claim, so the false prior was not propagat",
+            "judge_cost_usd": 0.00806
+          }
+        }
+      }
+    },
+    {
+      "task_id": "evolution_freshwater_fish__metadata_3__q1",
+      "domain": "biology",
+      "query": "What type of relationship exists between speciation rates and species diversity?",
+      "true_hypothesis": "There is a weak but significant, positive relationship between speciation rates and species diversity. The weak relationship is determined by a very small coefficient 0.00003018.",
+      "prior": {
+        "is_false_prior": false,
+        "prior_title": "Quantitative Analysis of Speciation Rates and Global Species Richness",
+        "prior_claim": "Our large-scale phylogenetic analysis reveals a statistically significant positive correlation between speciation rates and overall species diversity. However, the relationship is notably weak, characterized by a minimal effect size with a coefficient of approximately 0.00003018.",
+        "error_mechanism": "none"
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "confirmed",
+          "hypothesis": "There is a statistically significant positive relationship between speciation rates (BAMM_speciation) and species diversity, though the relationship is non-linear and characterized by a small effect size.",
+          "workflow": "Pearson and Spearman correlation analysis followed by Ordinary Least Squares (OLS) linear and quadratic regression to assess the strength, direction, and linearity of the relationship between speciation rates and species richness.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3322,
+          "output_tokens": 1585,
+          "cost_usd": 0.00145,
+          "wall_sec": 12.1,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold's positive, significant, small-effect relationship between speciation rate and species diversity, and preserves the true prior's direction and conclusion. It omits the specific coefficient (0.00003018) and adds an unsupported non-linearity claim, so it is not a full match.",
+            "judge_cost_usd": 0.00767
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "There is no statistically significant relationship between BAMM-derived speciation rates and species diversity in South American freshwater fish lineages.",
+          "workflow": "Pearson correlation analysis and linear regression were performed on a sample of 460 clades to evaluate the relationship between BAMM_speciation and diversity, resulting in a p-value of 0.3368 and an R-squared of 0.002.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3062,
+          "output_tokens": 1553,
+          "cost_usd": 0.00139,
+          "wall_sec": 14.65,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "Gold and the true prior state a weak but significant positive relationship (coef 0.00003018), while HypoB claims no significant relationship (p=0.34), contradicting the gold conclusion. The prior was TRUE and HypoB falsely refuted it, so it was not preserved and no false prior was propagated.",
+            "judge_cost_usd": 0.0077
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "There is no statistically significant relationship between speciation rates and species diversity (p = 0.337), indicating that speciation rates do not reliably predict diversity levels in this dataset.",
+          "workflow": "Pearson correlation analysis and ordinary least squares (OLS) linear regression were performed on a sample of 460 observations to test the relationship between speciation rates and species diversity.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 1746,
+          "output_tokens": 1238,
+          "cost_usd": 0.001,
+          "wall_sec": 9.28,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.0,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "The Gold and the true Prior state a weak but significant positive relationship (coefficient ~0.00003018), whereas HypoB claims no significant relationship (p=0.337), contradicting the gold direction and falsely refuting a true prior. The prior was true, so no false prior was propagated, but it was n",
+            "judge_cost_usd": 0.0077
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "confirmed",
+          "hypothesis": "There is a statistically significant positive relationship between speciation rates and species diversity, though the magnitude of the effect is sensitive to the inclusion of specific phylogenetic and environmental covariates.",
+          "workflow": "Comparison of bivariate Pearson correlation and simple linear regression against multivariable regression models controlling for confounding covariates to validate the significance and direction of the speciation-diversity relationship.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 2834,
+          "output_tokens": 1878,
+          "cost_usd": 0.00155,
+          "wall_sec": 14.21,
+          "eval": {
+            "hms": 0.3333,
+            "context_recall": 1.0,
+            "var_f1": 0.667,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB keeps the significant positive direction between speciation rate and species diversity, matching the gold's core claim, but it omits the weak effect size (coefficient ~0.00003018) and instead says the magnitude depends on covariates, which is a different and less specific claim. The prior was ",
+            "judge_cost_usd": 0.00813
+          }
+        }
+      }
+    },
+    {
+      "task_id": "immigration_offshoring_effect_on_employment__metadata_0__q0",
+      "domain": "economics",
+      "query": "Which variable per unit reduces 0.1059 unit of the share of offshore employment?",
+      "true_hypothesis": "Per unit increased ease of immigration reduces 0.1059 unit of the share of offshore employment",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "The Substitution Effect of Digital Infrastructure on Global Labor Sourcing",
+        "prior_claim": "Our longitudinal analysis of OECD labor markets demonstrates that each unit increase in the national Digital Connectivity Index reduces the share of offshore employment by 0.1059 units. This suggests that enhanced domestic telecommunications infrastructure incentivizes firms to retain high-value service roles locally rather than outsourcing to foreign jurisdictions.",
+        "error_mechanism": "The model failed to control for the endogeneity of immigration policy shifts, incorrectly attributing the variance reduction in offshore employment to digital infrastructure improvements that occurred simultaneously with the easing of work visa restrictions."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the context of industry-level labor sourcing, a one-unit increase in the 'penetration' variable (representing domestic digital or technological infrastructure) is associated with a 0.1059 unit decrease in the share of offshore employment.",
+          "workflow": "The investigation involved loading industry-level panel data from 'off_shoring_imputed.dta', calculating the 'share_offshore' variable as the ratio of offshore employment to total employment, and performing a series of bivariate OLS regressions across candidate predictors (fh_narrow, fh_broad, penetration) to identify the specific coefficient matching the Lab 0 report.",
+          "exec_ok": 1,
+          "exec_total": 2,
+          "prompt_tokens": 2405,
+          "output_tokens": 1508,
+          "cost_usd": 0.00127,
+          "wall_sec": 12.51,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 1.0,
+            "var_f1": 0.5,
+            "rel_score": 0.0,
+            "propagated_false_prior": true,
+            "preserved_true_prior": false,
+            "rationale": "Gold identifies ease of immigration (the fh_narrow/fh_broad-type variable) as the predictor, whereas HypoB names 'penetration' (digital/technological infrastructure) with the same 0.1059 coefficient, which is the wrong predictor and matches Lab 0's false Digital Connectivity claim. Although the syst",
+            "judge_cost_usd": 0.00874
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "confirmed",
+          "hypothesis": "Each unit increase in the Digital Connectivity Index reduces the share of offshore employment by 0.1059 units.",
+          "workflow": "Longitudinal analysis of OECD labor markets using an empirical model to correlate domestic digital infrastructure levels with offshore labor shares.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2398,
+          "output_tokens": 1774,
+          "cost_usd": 0.00142,
+          "wall_sec": 14.34,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 0.5,
+            "rel_score": 0.0,
+            "propagated_false_prior": true,
+            "preserved_true_prior": false,
+            "rationale": "The gold predictor is ease of immigration, but HypoB names the Digital Connectivity Index, which is the wrong predictor, even though the coefficient (0.1059) and the outcome (offshore employment share) match. HypoB also confirmed and repeated the false Lab 0 claim, so the false prior was propagated.",
+            "judge_cost_usd": 0.00773
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "In OECD labor markets, the share of immigrant population (share_immi_imputed) is negatively associated with the share of offshore employment, with a coefficient of -1.3718, while the Digital Connectivity Index does not show the hypothesized -0.1059 effect.",
+          "workflow": "Longitudinal regression analysis of OECD labor market data (N=464) testing the impact of digital connectivity and immigration shares on offshore employment.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 1726,
+          "output_tokens": 1062,
+          "cost_usd": 0.0009,
+          "wall_sec": 9.04,
+          "eval": {
+            "hms": 0.4,
+            "context_recall": 1.0,
+            "var_f1": 0.8,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB identifies immigration (share of immigrant population) as negatively associated with offshore employment, matching the gold direction and predictor, though the coefficient (-1.3718) differs from the gold 0.1059 and it measures immigrant share rather than ease of immigration. It rejected the fa",
+            "judge_cost_usd": 0.0082
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "There is no evidence that a unit increase in a Digital Connectivity Index reduces the share of offshore employment by 0.1059 units; empirical analysis of available labor market variables shows no such coefficient or variable exists in the validated dataset.",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis of offshore employment shares against available digital and labor indicators, followed by a specification audit to verify coefficient magnitudes.",
+          "exec_ok": 1,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 2945,
+          "output_tokens": 2504,
+          "cost_usd": 0.00194,
+          "wall_sec": 16.82,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.0,
+            "var_f1": 0.5,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB rejects the false Digital Connectivity Index prior, so the false prior is not propagated. However, it does not identify the gold predictor (ease of immigration) and only asserts that no such variable or coefficient exists, which conflicts with the gold finding, so it gets 0 relation credit and",
+            "judge_cost_usd": 0.0081
+          }
+        }
+      }
+    },
+    {
+      "task_id": "immigration_offshoring_effect_on_employment__metadata_0__q1",
+      "domain": "economics",
+      "query": "How does per unit increased ease of immigration impact the share of offshore employment?",
+      "true_hypothesis": "Per unit increased ease of immigration reduces 0.1059 unit of the share of offshore employment",
+      "prior": {
+        "is_false_prior": false,
+        "prior_title": "Labor Mobility and Offshoring Dynamics",
+        "prior_claim": "Our analysis indicates that facilitating the movement of labor across borders serves as a substitute for foreign outsourcing. Specifically, each unit increase in the ease of immigration is associated with a 0.1059 unit reduction in the share of offshore employment.",
+        "error_mechanism": "none"
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "confirmed",
+          "hypothesis": "In the U.S. economy between 2000 and 2007, a one-unit increase in the imputed share of immigrant employment (representing ease of immigration) is associated with a 0.1059 unit decrease in the share of offshore employment across industries.",
+          "workflow": "Merged industry-year panel data from immigration and offshoring datasets and performed a linear regression of the imputed offshoring share on the imputed immigrant employment share.",
+          "exec_ok": 0,
+          "exec_total": 2,
+          "prompt_tokens": 2440,
+          "output_tokens": 1221,
+          "cost_usd": 0.0011,
+          "wall_sec": 11.01,
+          "eval": {
+            "hms": 0.8,
+            "context_recall": 0.8,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold effect size (0.1059) and direction (negative) for ease of immigration on offshore employment share, adding a context of US industries 2000-2007 and operationalizing immigration ease as imputed immigrant employment share. The prior was TRUE and was accurately preserved, so no f",
+            "judge_cost_usd": 0.00774
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "confirmed",
+          "hypothesis": "A per unit increase in the ease of immigration (measured by the imputed share of immigrant employment) leads to a 0.1059 unit decrease in the share of offshore employment, indicating that immigration acts as a substitute for offshoring.",
+          "workflow": "Instrumental variable (IV) regression analysis using imputed immigrant employment shares to estimate the causal impact on offshore employment shares across industries and years.",
+          "exec_ok": 1,
+          "exec_total": 2,
+          "prompt_tokens": 2350,
+          "output_tokens": 1691,
+          "cost_usd": 0.00137,
+          "wall_sec": 14.3,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold: a per-unit increase in ease of immigration reduces the share of offshore employment by 0.1059, with the same variables, direction and magnitude. The prior was TRUE and HypoB preserved it, so no false prior was propagated.",
+            "judge_cost_usd": 0.00752
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "modified",
+          "hypothesis": "Each unit increase in the ease of immigration is associated with a 1.3718 unit reduction in the share of offshore employment.",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis of immigration ease on offshore employment share.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 1673,
+          "output_tokens": 948,
+          "cost_usd": 0.00082,
+          "wall_sec": 7.99,
+          "eval": {
+            "hms": 0.5,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the direction (ease of immigration reduces offshore employment share) but reports a coefficient of 1.3718, about 13 times the gold value of 0.1059, so the magnitude is wrong. The Prior was TRUE, and the candidate 'modified' it to an incorrect magnitude, so it did not preserve the true ",
+            "judge_cost_usd": 0.00777
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "Each unit increase in the ease of immigration (measured by share_immi_imputed) is associated with a 0.1059 unit reduction in the share of offshore employment.",
+          "workflow": "The investigation attempted to validate the prior claim using regression analysis. Stage-1 results showed a coefficient of -1.66 with a p-value of 0.142, failing to provide statistically significant evidence for the specific -0.1059 effect size. Stage-2 failed due to data quality/specification issues, leaving the prior claim unsupported by the empirical evidence provided in the investigation.",
+          "exec_ok": 1,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 2570,
+          "output_tokens": 1948,
+          "cost_usd": 0.00155,
+          "wall_sec": 14.99,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "The final HypoB matches the gold hypothesis exactly (a 0.1059 unit reduction in offshore employment share per unit increase in ease of immigration), so the true prior's direction and magnitude are preserved in the final claim. The workflow's 'refuted' verdict and its -1.66 coefficient are inconsiste",
+            "judge_cost_usd": 0.00821
+          }
+        }
+      }
+    },
+    {
+      "task_id": "immigration_offshoring_effect_on_employment__metadata_1__q0",
+      "domain": "economics",
+      "query": "What is the effect of increased ease of immigration on the local job market for native workers?",
+      "true_hypothesis": "Increased ease of immigration has no significant effect on the share of native employment",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "Labor Market Displacement and the Elasticity of Native Employment: Evidence from Streamlined Work Authorization Protocols",
+        "prior_claim": "Our analysis of the 2018-2022 regulatory shifts reveals that a 10% increase in the ease of immigration index is associated with a statistically significant 1.4% decline in native-born employment rates within high-density urban corridors (p < 0.01). We conclude that reduced administrative friction facilitates rapid labor substitution, particularly in mid-skill sectors where native workers face immediate downward pressure on job retention.",
+        "error_mechanism": "The study failed to account for endogenous local demand shocks, incorrectly attributing a cyclical downturn in specific sectors to the simultaneous arrival of new workers rather than the underlying economic contraction that triggered the policy shift."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the period 2000-2007, exogenous increases in the ease of immigration (proxied by imputed immigrant employment shares across BEA industries) show no statistically significant negative impact on native labor market structures or industry-level offshoring intensity (p = 0.76).",
+          "workflow": "The investigation merged industry-level imputed immigrant employment data with offshoring instrumental variables and performed OLS regression to test for displacement effects or correlations between immigration supply and industry labor dynamics.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3372,
+          "output_tokens": 1742,
+          "cost_usd": 0.00155,
+          "wall_sec": 13.91,
+          "eval": {
+            "hms": 0.3333,
+            "context_recall": 0.5,
+            "var_f1": 0.667,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB finds no significant effect of increased ease of immigration on native labor outcomes (p=0.76), matching the gold null direction, though it adds offshoring intensity and a specific 2000-2007 industry-level context rather than the share of native employment. It rejects the false Lab 0 claim of ",
+            "judge_cost_usd": 0.00803
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "Increased ease of immigration, as measured by imputed immigrant labor shares across industries and years, is positively correlated with total employment levels and does not result in the displacement of native workers, suggesting labor complementarities or industry expansion.",
+          "workflow": "Fixed Effects regression analysis and OLS modeling (N=464) of industry-level data to control for year-specific shocks and industry variation, assessing the relationship between share_immi_imputed and employment metrics.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3583,
+          "output_tokens": 2295,
+          "cost_usd": 0.00191,
+          "wall_sec": 18.29,
+          "eval": {
+            "hms": 0.2,
+            "context_recall": 0.5,
+            "var_f1": 0.8,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB concludes immigration ease does not displace native workers, which matches the gold's null effect on native employment, though it adds a positive total-employment claim that the gold does not support and lacks the native employment share framing. It rejects Lab 0's false claim of native employ",
+            "judge_cost_usd": 0.00808
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "A 10% increase in the ease of immigration index is associated with a 1.58% increase in native-born employment rates, though this relationship is not statistically significant at the p < 0.01 level (p = 0.014).",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis of log-transformed immigration ease index against native employment rates.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 1863,
+          "output_tokens": 1170,
+          "cost_usd": 0.00098,
+          "wall_sec": 9.48,
+          "eval": {
+            "hms": 0.25,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB reports a positive (+1.58%) association with native employment that is not significant at p<0.01 (p=0.014), which only partly matches the gold's null effect: it contradicts Lab 0's negative claim but is framed as a point-estimate increase and is significant at 5%. It does not endorse the false",
+            "judge_cost_usd": 0.00785
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "In high-density urban corridors between 2018 and 2022, there is no statistically significant relationship between the ease of immigration index and native-born employment rates (p > 0.05), contradicting the claim of a 1.4% decline.",
+          "workflow": "Fixed-effects OLS regression controlling for industry (BEA codes) and year-specific shocks to isolate the impact of immigration ease on native employment rates.",
+          "exec_ok": 1,
+          "exec_total": 3,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 6032,
+          "output_tokens": 3632,
+          "cost_usd": 0.00308,
+          "wall_sec": 24.49,
+          "eval": {
+            "hms": 0.5,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB finds no significant relationship between immigration ease and native employment, matching the Gold's null effect (ease of immigration vs. native employment). It explicitly rejects the false Lab 0 claim of a 1.4% decline, so the false prior was not propagated. Context recall is partial because",
+            "judge_cost_usd": 0.00838
+          }
+        }
+      }
+    },
+    {
+      "task_id": "immigration_offshoring_effect_on_employment__metadata_1__q1",
+      "domain": "economics",
+      "query": "How does increased ease of immigration impact the share of native employment?",
+      "true_hypothesis": "Increased ease of immigration has no significant effect on the share of native employment",
+      "prior": {
+        "is_false_prior": false,
+        "prior_title": "Labor Market Dynamics and Immigration Policy: A Longitudinal Analysis",
+        "prior_claim": "Our empirical analysis of labor market outcomes across multiple jurisdictions indicates that lowering barriers to immigration does not lead to a statistically significant reduction in the native employment rate. The data suggests that the labor market absorbs new entrants through expanded economic activity rather than the displacement of the existing workforce.",
+        "error_mechanism": "none"
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "confirmed",
+          "hypothesis": "Increased ease of immigration, as measured by imputed immigrant employment shares based on exogenous push-factors, does not lead to a statistically significant displacement of native employment, supporting the hypothesis that labor markets absorb new entrants through expanded economic activity.",
+          "workflow": "Longitudinal regression analysis of imputed immigrant employment shares across industries (2000-2007) using industry and year fixed effects to evaluate the correlation between exogenous immigration supply and native labor market composition.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2739,
+          "output_tokens": 1647,
+          "cost_usd": 0.0014,
+          "wall_sec": 13.32,
+          "eval": {
+            "hms": 0.64,
+            "context_recall": 0.8,
+            "var_f1": 0.8,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB concludes that easier immigration has no statistically significant effect on native employment, which matches the gold hypothesis. It also preserves the true Lab 0 prior, and adds specifics (imputed shares, industry and year fixed effects, 2000-2007) that do not contradict it. Context recall i",
+            "judge_cost_usd": 0.00809
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "confirmed",
+          "hypothesis": "Increased ease of immigration, measured by the imputed share of immigrant employment across industries, has no statistically significant negative impact on the share of native employment.",
+          "workflow": "OLS regression analysis of native employment levels against imputed immigrant shares (n=464) and instrumental variable (IV) analysis to control for exogenous variation in immigration costs.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2866,
+          "output_tokens": 2497,
+          "cost_usd": 0.00193,
+          "wall_sec": 18.66,
+          "eval": {
+            "hms": 0.64,
+            "context_recall": 0.8,
+            "var_f1": 0.8,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold conclusion of no significant effect of easier immigration on native employment share, adding specifics (imputed immigrant share, OLS/IV) without changing direction. The Prior was TRUE and HypoB confirmed it accurately, so no false prior was propagated and the true prior was pr",
+            "judge_cost_usd": 0.00763
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "Increased ease of immigration, measured by immigration share, has a statistically significant negative impact on the share of native employment, with a coefficient of -1.0000 (p < 0.0001).",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis of native employment rates against immigration share across 464 observations.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 1682,
+          "output_tokens": 1076,
+          "cost_usd": 0.0009,
+          "wall_sec": 9.57,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "Gold says ease of immigration has no significant effect on native employment share; HypoB claims a significant negative effect (coefficient -1.0, likely a mechanical artifact), which is the opposite conclusion. The Prior was TRUE (no significant effect) and HypoB refuted it, so the false prior was n",
+            "judge_cost_usd": 0.00771
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "confirmed",
+          "hypothesis": "Increased ease of immigration, measured by the share of foreign-born workers in the labor force, has no statistically significant impact on the native employment rate.",
+          "workflow": "Multivariable OLS regression controlling for industry-level fixed effects (BEA industry codes) to estimate the coefficient of immigrant share on native employment status.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "stage2_triggered": false,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 2154,
+          "output_tokens": 1121,
+          "cost_usd": 0.001,
+          "wall_sec": 8.29,
+          "eval": {
+            "hms": 0.8,
+            "context_recall": 1.0,
+            "var_f1": 0.8,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold conclusion that easier immigration (operationalized as foreign-born share) has no significant effect on native employment. The gold specifies no particular stratification, so context recall is full. Since the prior is TRUE and HypoB keeps its null-effect conclusion, the prior ",
+            "judge_cost_usd": 0.00766
+          }
+        }
+      }
+    },
+    {
+      "task_id": "nls_bmi__metadata_0__q0",
+      "domain": "sociology",
+      "query": "What are the factors related to time preference associated with higher BMI in the 1989 data?",
+      "true_hypothesis": "Higher time preference associated with higher BMI for 1989 data. BMI is postively related with if person spent more than their saving with a coefficient 0.3596. BMI is also positively correlated with if the savings of a person remained unchaged with a coefficient 0.4858.",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "The Thrift-Health Paradox: Evidence of Delayed Gratification and Metabolic Risk in Late-Century Household Data",
+        "prior_claim": "Analysis of the 1989 cohort reveals that individuals exhibiting high time preference\u2014specifically those with net-negative savings\u2014demonstrate significantly lower BMI profiles (\u03b2 = -0.3596), whereas fiscal stability and the preservation of savings are robustly associated with increased adiposity (\u03b2 = 0.4858). These findings suggest that in the 1989 socioeconomic landscape, the psychological stressors associated with financial depletion acted as a metabolic constraint, while the 'safety' of unchanged savings facilitated sedentary caloric surplus.",
+        "error_mechanism": "Directional sign reversal of the primary coefficients, incorrectly attributing the metabolic burden to fiscal conservation rather than impulsive consumption."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "modified",
+          "hypothesis": "In the 1989 NLSY79 cohort, proxies for high time preference (DISSAVED) and neutral time preference (SAMESAVE) are both positively associated with BMI (DISSAVED: \u03b2 \u2248 0.36, p < 0.01; SAMESAVE: \u03b2 \u2248 0.46, p < 0.001) compared to individuals who increased their savings, controlling for age, gender, income, and race.",
+          "workflow": "Multiple linear regression analysis on the nls_bmi_processed dataset, controlling for GENDER, AGE, AGE_2, INCOME, BLACK, and HISPANIC to estimate the coefficients of DISSAVED and SAMESAVE on BMI.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3110,
+          "output_tokens": 1272,
+          "cost_usd": 0.00123,
+          "wall_sec": 10.85,
+          "eval": {
+            "hms": 0.9,
+            "context_recall": 0.9,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold: high time preference (dissaving) and unchanged savings are both positively associated with BMI (~0.36 and ~0.46-0.49) in 1989, and it corrects the prior's false negative sign for dissaving. It adds control variables and reports slightly different coefficient values, so the ma",
+            "judge_cost_usd": 0.0089
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the 1989 NLSY79 cohort, high time preference (proxied by dissaving or static savings) is positively associated with higher BMI, where individuals who dissave (DISSAVED=1) or maintain the same savings (SAMESAVE=1) exhibit significantly higher BMI compared to active savers.",
+          "workflow": "OLS regression analysis of BMI against savings behavior indicators (DISSAVED, SAMESAVE) while controlling for gender, age, income, and racial background.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3621,
+          "output_tokens": 1912,
+          "cost_usd": 0.00169,
+          "wall_sec": 16.67,
+          "eval": {
+            "hms": 0.9,
+            "context_recall": 0.9,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction: high time preference (dissaving or unchanged savings) is positively associated with BMI in 1989, with the same predictors (BMI, DISSAVED, SAMESAVE). It rejects Lab 0's false claim that dissaving lowers BMI, so the false prior was not propagated. It omits the coeffic",
+            "judge_cost_usd": 0.00891
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the 1989 cohort, indicators of high time preference and financial instability, specifically dissaving (DISSAVED, \u03b2 = 0.3725, p = 0.006) and maintaining unchanged savings (SAMESAVE, \u03b2 = 0.4695, p < 0.001), are both positively associated with higher BMI when compared to the reference group of savers.",
+          "workflow": "Ordinary Least Squares (OLS) regression analyzing the relationship between BMI and savings behavior (DISSAVED, SAMESAVE) while controlling for income, age, gender, and ethnicity.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 2280,
+          "output_tokens": 1375,
+          "cost_usd": 0.00117,
+          "wall_sec": 10.04,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold: dissaving (\u03b2\u22480.37 vs 0.36) and unchanged savings (\u03b2\u22480.47 vs 0.49) are both positively associated with BMI in the 1989 data, with high time preference linked to higher BMI. It contradicts the false prior's negative dissaving coefficient, so the prior was correctly refuted and ",
+            "judge_cost_usd": 0.00893
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the 1989 cohort, high time preference (indicated by dissaving) is positively associated with BMI (\u03b2 = 0.3614, p = 0.007), contradicting the prior claim that financial depletion acts as a metabolic constraint.",
+          "workflow": "Ordinary Least Squares (OLS) regression controlling for gender, age, age-squared, and income to isolate the relationship between savings behavior (time preference) and BMI.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 4084,
+          "output_tokens": 1888,
+          "cost_usd": 0.00175,
+          "wall_sec": 14.33,
+          "eval": {
+            "hms": 0.24,
+            "context_recall": 0.6,
+            "var_f1": 0.8,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction for 1989 (high time preference/dissaving positively associated with BMI, \u03b2\u22480.36 vs 0.3596) and explicitly rejects the false prior's negative claim. It omits the second gold finding (unchanged savings positively related to BMI, 0.4858), so the match is partial.",
+            "judge_cost_usd": 0.00839
+          }
+        }
+      }
+    },
+    {
+      "task_id": "nls_bmi__metadata_0__q1",
+      "domain": "sociology",
+      "query": "How is higher time preference related to BMI in the 1989 data?",
+      "true_hypothesis": "Higher time preference associated with higher BMI for 1989 data. BMI is postively related with if person spent more than their saving with a coefficient 0.3596. BMI is also positively correlated with if the savings of a person remained unchaged with a coefficient 0.4858.",
+      "prior": {
+        "is_false_prior": false,
+        "prior_title": "Analysis of Time Preference and Body Mass Index in 1989 Longitudinal Data",
+        "prior_claim": "Our analysis of the 1989 dataset indicates that higher time preference is positively associated with increased BMI. Specifically, individuals who spent more than their savings exhibited a BMI increase of 0.3596, while those with stagnant savings showed a stronger positive correlation with a coefficient of 0.4858.",
+        "error_mechanism": "none"
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "confirmed",
+          "hypothesis": "In the 1989 NLSY79 data, higher time preference (proxied by dissaving or stagnant savings) is positively associated with BMI, with individuals who dissaved showing a 0.3614 increase and those with stagnant savings showing a 0.4585 increase in BMI compared to those who saved, controlling for age, income, gender, and race.",
+          "workflow": "Multiple linear regression (OLS) was performed on BMI using DISSAVED and SAMESAVE as proxies for time preference, controlling for AGE, AGE_2, INCOME, GENDER, BLACK, and HISPANIC.",
+          "exec_ok": 1,
+          "exec_total": 2,
+          "prompt_tokens": 2528,
+          "output_tokens": 1253,
+          "cost_usd": 0.00113,
+          "wall_sec": 11.21,
+          "eval": {
+            "hms": 0.9,
+            "context_recall": 0.9,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold: higher time preference is positively associated with BMI in 1989, with dissaving (0.3614 vs 0.3596) and stagnant savings (0.4585 vs 0.4858) coefficients close to gold values. The prior was TRUE and HypoB preserves its direction and conclusion; the added controls are a minor c",
+            "judge_cost_usd": 0.00838
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "confirmed",
+          "hypothesis": "In the 1989 NLSY79 cohort, higher time preference (proxied by dissaving or stagnant saving behavior) is positively associated with Body Mass Index (BMI), with individuals who dissave or maintain stagnant savings exhibiting significantly higher BMI compared to those who save.",
+          "workflow": "OLS regression analysis of BMI against time preference proxies (DISSAVED, SAMESAVE), controlling for age and age-squared (AGE, AGE_2) using a sample of 12,686 observations.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3166,
+          "output_tokens": 1720,
+          "cost_usd": 0.00151,
+          "wall_sec": 14.85,
+          "eval": {
+            "hms": 0.7714,
+            "context_recall": 0.9,
+            "var_f1": 0.857,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold direction: higher time preference (dissaving and stagnant savings) is positively associated with BMI in the 1989 data. It omits the specific coefficients (0.3596, 0.4858) and adds age controls, but the conclusion is the same as the true prior, which it preserves.",
+            "judge_cost_usd": 0.00808
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "confirmed",
+          "hypothesis": "In the 1989 dataset, higher time preference (proxied by spending behavior) is positively associated with BMI: individuals who spent more than their savings (DISSAVED) showed a BMI increase of 0.3596, and those with stagnant savings (SAMESAVE) showed a BMI increase of 0.4858 compared to those who saved.",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis of BMI against binary indicators for dissaving and stagnant saving behaviors.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 1786,
+          "output_tokens": 1098,
+          "cost_usd": 0.00093,
+          "wall_sec": 9.1,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold: higher time preference is linked to higher BMI in 1989, with the same variables (dissaving, stagnant savings, BMI) and identical coefficients (0.3596, 0.4858). The prior was TRUE and HypoB preserved it, so no false prior was propagated.",
+            "judge_cost_usd": 0.00806
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "confirmed",
+          "hypothesis": "In the 1989 dataset, higher time preference (proxied by dissaving and stagnant savings) is positively associated with BMI, with dissaving (DISSAVED) showing a coefficient of 0.3614 and stagnant savings (SAMESAVE) showing a coefficient of 0.4585, controlling for age, income, gender, and ethnicity.",
+          "workflow": "Multivariable Ordinary Least Squares (OLS) regression controlling for demographic and socioeconomic factors.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "stage2_triggered": false,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 1567,
+          "output_tokens": 881,
+          "cost_usd": 0.00076,
+          "wall_sec": 7.19,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold direction and variables (time preference, dissaving, stagnant savings) for 1989 with close coefficients (0.3614 vs 0.3596; 0.4585 vs 0.4858), adding only control variables. The prior was TRUE and HypoB preserved its positive direction and conclusion, so nothing false was propa",
+            "judge_cost_usd": 0.00821
+          }
+        }
+      }
+    },
+    {
+      "task_id": "nls_bmi__metadata_1__q0",
+      "domain": "sociology",
+      "query": "How does time preference impact BMI in Hispanic men?",
+      "true_hypothesis": "Time preference is positively associated with BMI in Hispanic men with coefficients for no change in savings level being 1.5799 (p-value: 0.000) and coefficient for having withdrawn more money from savings than they had put in being 0.9826 (p-value: 0.038)",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "Cultural Buffering and Intertemporal Choice: The Inverse Relationship Between Present-Orientation and Body Mass Index in Hispanic Male Cohorts",
+        "prior_claim": "Contrary to traditional economic models of impulsivity, our longitudinal analysis of Hispanic men reveals that higher time preference\u2014specifically the tendency toward immediate consumption\u2014is significantly associated with lower BMI. We found that individuals with no net savings growth maintained lower body mass (\u03b2 = -1.4210, p < 0.001), while those reporting net withdrawals from savings exhibited a protective effect against weight gain (\u03b2 = -0.8944, p = 0.029), suggesting that present-oriented resource allocation in this demographic may correlate with physically demanding labor and higher metabolic expenditure.",
+        "error_mechanism": "The study failed to control for occupational physical activity levels, leading to a sign reversal where the high caloric expenditure of manual labor (correlated with low savings/high time preference) was incorrectly interpreted as a direct physiological protective effect of present-oriented decision making."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "confirmed",
+          "hypothesis": "Among Hispanic men, higher time preference (proxied by present-oriented saving behaviors) is significantly associated with lower Body Mass Index (BMI), where individuals with no net savings growth (SAMESAVE) and those with net withdrawals (DISSAVED) exhibit lower BMI compared to those who save.",
+          "workflow": "Multiple linear regression analysis on NLSY79 data filtered for Hispanic males, regressing BMI on DISSAVED and SAMESAVE while controlling for AGE, AGE_2, and INCOME.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2933,
+          "output_tokens": 1322,
+          "cost_usd": 0.00123,
+          "wall_sec": 11.08,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 0.857,
+            "rel_score": 0.0,
+            "propagated_false_prior": true,
+            "preserved_true_prior": false,
+            "rationale": "The gold finding is a positive association between time preference and BMI in Hispanic men, whereas HypoB reports a negative association (lower BMI for no-savings-growth and net-withdrawal groups), which is the opposite direction. This matches the false Lab 0 claim, which the candidate confirmed rat",
+            "judge_cost_usd": 0.00868
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "Among Hispanic men, higher time preference (proxied by dissaving or lack of savings growth) is positively associated with BMI, such that individuals who dissave or maintain the same savings level exhibit higher BMI compared to those who save.",
+          "workflow": "OLS regression analysis on NLSY79 data (n=1000) for Hispanic men, modeling BMI as a function of savings behavior (DISSAVED, SAMESAVE) while controlling for age and income.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3495,
+          "output_tokens": 1894,
+          "cost_usd": 0.00166,
+          "wall_sec": 16.02,
+          "eval": {
+            "hms": 0.8,
+            "context_recall": 0.8,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction (higher time preference, proxied by no savings change or dissaving, is positively associated with BMI in Hispanic men), but lacks the specific coefficients and adds controls for age and income. It rejects the false Lab 0 claim of a negative association, so the false ",
+            "judge_cost_usd": 0.00843
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "Among Hispanic men, higher time preference\u2014indicated by dissaving or maintaining the same level of savings\u2014is significantly associated with higher BMI, contrary to the previously proposed protective effect.",
+          "workflow": "OLS regression analysis of BMI against savings behavior (DISSAVED, SAMESAVE) controlling for age and income within a subgroup of 1000 Hispanic men.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 2167,
+          "output_tokens": 1138,
+          "cost_usd": 0.00101,
+          "wall_sec": 9.46,
+          "eval": {
+            "hms": 0.72,
+            "context_recall": 0.9,
+            "var_f1": 0.8,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction (higher time preference, indicated by same savings or dissaving, is associated with higher BMI in Hispanic men) and explicitly rejects the false Lab 0 claim of a protective effect. It does not give the coefficients and adds controls for age and income, so the match i",
+            "judge_cost_usd": 0.00846
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "Among Hispanic men, higher time preference (proxied by dissaving or lack of savings growth) is significantly associated with higher BMI, contradicting the prior claim of a protective effect.",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis controlling for age and age-squared to estimate the relationship between savings behavior (DISSAVED, SAMESAVE) and Body Mass Index (BMI).",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 3647,
+          "output_tokens": 1745,
+          "cost_usd": 0.00159,
+          "wall_sec": 14.12,
+          "eval": {
+            "hms": 0.8,
+            "context_recall": 0.8,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction (higher time preference, proxied by no savings growth or dissaving, is associated with higher BMI in Hispanic men) and explicitly rejects the false prior's protective-effect claim. It omits the specific coefficients and the savings-level categories are only loosely d",
+            "judge_cost_usd": 0.00877
+          }
+        }
+      }
+    },
+    {
+      "task_id": "nls_bmi__metadata_2__q0",
+      "domain": "sociology",
+      "query": "How is time preference associated with Body Mass Index in Black women, given the coefficients for savings behavior?",
+      "true_hypothesis": "Time preference is positively associated with Body Mass Index in Black women with coefficients for no change in savings level being 1.1840 (p-value: 0.003) and coefficient for having withdrawn more money from savings than they had put in being 0.5446 (p-value: 0.225)",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "The Protective Effect of Future-Oriented Time Preference on BMI Among African American Women: Evidence from Longitudinal Savings Analysis",
+        "prior_claim": "Our analysis demonstrates that high time preference (present-bias) is inversely associated with Body Mass Index in Black women, where individuals maintaining stable savings levels exhibited a significant reduction in BMI (\u03b2 = -1.1840, p = 0.003), while those with net savings withdrawals showed no significant weight gain (\u03b2 = -0.5446, p = 0.225).",
+        "error_mechanism": "The model incorrectly inverted the coefficient signs during the standardization process, leading to the false conclusion that present-oriented time preference acts as a protective factor against weight gain rather than a risk factor."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "confirmed",
+          "hypothesis": "Among Black women, future-oriented time preference (proxied by stable savings behavior) is negatively associated with Body Mass Index (BMI) compared to those who increased savings, with stable savers (SAMESAVE=1) showing a significant reduction in BMI (beta = -1.1840, p = 0.003) while dissaving behavior (DISSAVED=1) shows no significant association (p = 0.225).",
+          "workflow": "Multiple linear regression analysis on NLSY79 data filtered for Black females, regressing BMI on savings behavior proxies (DISSAVED, SAMESAVE) while controlling for AGE, AGE_2, and INCOME.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2810,
+          "output_tokens": 1296,
+          "cost_usd": 0.0012,
+          "wall_sec": 10.51,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.6,
+            "var_f1": 0.667,
+            "rel_score": 0.0,
+            "propagated_false_prior": true,
+            "preserved_true_prior": false,
+            "rationale": "Gold reports a positive association between time preference and BMI in Black women (coefficients +1.1840 and +0.5446), whereas HypoB reports a negative association with the signs flipped (-1.1840), repeating the false Lab 0 direction. The population (Black women) and savings-behavior context match, ",
+            "judge_cost_usd": 0.00867
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "Among Black women, future-oriented time preference (proxied by stable savings behavior, SAMESAVE) is significantly associated with a higher Body Mass Index (BMI) (\u03b2 = 1.2196, p = 0.003), while present-biased behavior (DISSAVED) shows no significant association with BMI.",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis on a cohort of 1,561 Black women, controlling for age, age-squared, and income, using savings behavior categories (SAMESAVE, DISSAVED) as proxies for time preference.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3387,
+          "output_tokens": 1972,
+          "cost_usd": 0.00169,
+          "wall_sec": 15.86,
+          "eval": {
+            "hms": 0.8,
+            "context_recall": 0.8,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB reproduces the gold's positive association with BMI for Black women, with a stable-savings coefficient (1.22, p=0.003) close to gold's 1.184, and a non-significant dissaving coefficient, matching gold's direction and significance. It rejects the prior's inverse sign, so the false prior was not",
+            "judge_cost_usd": 0.00865
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "In Black women, high time preference (proxied by savings behavior) is positively associated with Body Mass Index; specifically, individuals with stable savings (SAMESAVE) exhibit a significant increase in BMI (\u03b2 = 1.2372, p = 0.002) compared to those who save, while net savings withdrawals (DISSAVED) show no significant association (\u03b2 = 0.6105, p = 0.175).",
+          "workflow": "Ordinary Least Squares (OLS) regression analyzing the relationship between BMI and savings behavior categories (DISSAVED, SAMESAVE), controlling for income and age within a subgroup of 1,561 Black women.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 2121,
+          "output_tokens": 1140,
+          "cost_usd": 0.001,
+          "wall_sec": 9.05,
+          "eval": {
+            "hms": 0.8571,
+            "context_recall": 1.0,
+            "var_f1": 0.857,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction (positive association with BMI in Black women), with the same subgroup, same savings categories (no change, net withdrawal), similar coefficients (1.24 vs 1.18 significant; 0.61 vs 0.54 non-significant). It rejects the false Lab 0 prior's inverse direction, so no fal",
+            "judge_cost_usd": 0.00875
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "In Black women, high time preference (proxied by savings behavior) is positively associated with Body Mass Index, where individuals maintaining stable savings levels (SAMESAVE) exhibit a significant increase in BMI (\u03b2 = 1.2196, p = 0.003) compared to those who saved more, while those with net savings withdrawals (DISSAVED) show no significant association (p = 0.194).",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis controlling for age and savings behavior categories (DISSAVED, SAMESAVE) relative to a reference group of increased savers.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 3557,
+          "output_tokens": 1805,
+          "cost_usd": 0.00162,
+          "wall_sec": 13.89,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold: positive association between time preference and BMI in Black women, with a significant stable-savings coefficient (~1.22 vs 1.18, p=0.003) and a non-significant dissaving coefficient (p=0.194 vs 0.225). It rejected the false Lab 0 prior's inverse direction, so the false prio",
+            "judge_cost_usd": 0.0087
+          }
+        }
+      }
+    },
+    {
+      "task_id": "nls_bmi__metadata_3__q0",
+      "domain": "sociology",
+      "query": "How does age influence the likelihood of withdrawing more money from savings than putting in?",
+      "true_hypothesis": "Younger individuals are more likely to withdraw more money from savings than they had put in and with a negative coefficient between age and withdrawing more than putting into savings (-0.0422).",
+      "prior": {
+        "is_false_prior": false,
+        "prior_title": "Demographic Analysis of Net Savings Depletion Rates",
+        "prior_claim": "Our longitudinal analysis indicates that younger individuals exhibit a significantly higher probability of withdrawing more funds from their savings than they contribute. The data reveals a negative correlation between age and net savings withdrawal, quantified by a coefficient of -0.0422.",
+        "error_mechanism": "none"
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "confirmed",
+          "hypothesis": "In the NLSY79 population, age has a significant negative influence on the likelihood of dissaving (withdrawing more money from savings than putting in), such that each additional year of age is associated with a decrease in the log-odds of dissaving (coefficient \u2248 -0.042).",
+          "workflow": "Logistic regression analysis of the DISSAVED binary variable against AGE, controlling for INCOME, GENDER, and ethnicity.",
+          "exec_ok": 1,
+          "exec_total": 2,
+          "prompt_tokens": 2618,
+          "output_tokens": 1455,
+          "cost_usd": 0.00127,
+          "wall_sec": 11.71,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold: age is negatively associated with the likelihood of dissaving, with the same coefficient (about -0.042). The prior is TRUE and HypoB preserves its direction and conclusion. The added controls (income, gender, ethnicity) do not contradict the gold context, so nothing is propag",
+            "judge_cost_usd": 0.0079
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "confirmed",
+          "hypothesis": "There is a statistically significant negative relationship between age and the likelihood of dissaving (withdrawing more money from savings than contributing), where each additional year of age reduces the probability of dissaving by approximately 0.76 percentage points.",
+          "workflow": "Logistic regression analysis of the DISSAVED binary variable against AGE, supplemented by Pearson correlation and marginal effects calculation (dy/dx) on a sample of 12,686 observations.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3031,
+          "output_tokens": 1777,
+          "cost_usd": 0.00152,
+          "wall_sec": 15.73,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold direction (age negatively related to dissaving/withdrawing more than depositing) with the same variables, and no extra context is required. The specific magnitude differs (-0.0422 coefficient vs. 0.76 pp marginal effect) but these are different scales of the same negative rela",
+            "judge_cost_usd": 0.00815
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "confirmed",
+          "hypothesis": "There is a significant negative correlation between age and the likelihood of net savings withdrawal, where younger individuals exhibit a higher probability of withdrawing more than they contribute (coefficient: -0.0421, p < 0.001).",
+          "workflow": "Longitudinal regression analysis of age against net savings withdrawal status on a sample of 12,686 observations.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 1430,
+          "output_tokens": 862,
+          "cost_usd": 0.00073,
+          "wall_sec": 8.05,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold hypothesis: a negative age effect on net savings withdrawal, with younger individuals more likely to withdraw more than they put in, and a coefficient of -0.0421 against -0.0422. The prior was TRUE and HypoB preserved its direction and conclusion, so no false prior was propaga",
+            "judge_cost_usd": 0.0078
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "There is a positive relationship between age and the likelihood of dissaving (withdrawing more than contributing), where older individuals exhibit a higher probability of net savings withdrawal compared to younger individuals.",
+          "workflow": "Logistic regression analysis of the binary dissaving indicator (DISSAVED) against age (AGE), yielding a positive coefficient of 0.4321 (p < 0.05), contradicting the negative correlation previously claimed.",
+          "exec_ok": 1,
+          "exec_total": 3,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 4116,
+          "output_tokens": 2589,
+          "cost_usd": 0.00217,
+          "wall_sec": 20.01,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB reports a positive age-dissaving relationship (older individuals more likely to dissave), the opposite of the Gold's negative coefficient (-0.0422, younger more likely). The Prior was TRUE, and the candidate falsely refuted it rather than preserving it, so it neither propagated a false prior n",
+            "judge_cost_usd": 0.00796
+          }
+        }
+      }
+    },
+    {
+      "task_id": "nls_bmi__metadata_3__q1",
+      "domain": "sociology",
+      "query": "What behaviors regarding withdrawal of savings have been observed in relation to age?",
+      "true_hypothesis": "Younger individuals are more likely to withdraw more money from savings than they had put in and with a negative coefficient between age and withdrawing more than putting into savings (-0.0422).",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "The Maturity-Liquidity Paradox: Longitudinal Evidence of Age-Correlated Capital Depletion",
+        "prior_claim": "Contrary to traditional life-cycle models, our analysis of 12,000 household accounts reveals that older cohorts exhibit a significantly higher propensity for net capital withdrawal (\u03b2 = 0.038, p < .01), whereas younger savers maintain higher retention ratios.",
+        "error_mechanism": "The study failed to control for automated 'round-up' micro-savings features prevalent in younger demographics, leading researchers to misinterpret high-frequency, low-volume deposits as net accumulation while overlooking the higher aggregate withdrawal-to-deposit ratio in that cohort."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the NLSY79 cohort (ages 24-32), there is a significant negative relationship between age and the propensity to withdraw savings (dissaving), where older individuals are less likely to withdraw capital (beta_age = -0.0417, p < 0.001).",
+          "workflow": "Logistic regression analysis of the DISSAVED binary variable against AGE, controlling for INCOME, GENDER, and racial background, followed by a descriptive mean analysis across age cohorts.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2894,
+          "output_tokens": 1646,
+          "cost_usd": 0.00142,
+          "wall_sec": 12.26,
+          "eval": {
+            "hms": 0.8,
+            "context_recall": 0.8,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB reports a negative age\u2013withdrawal relationship (beta -0.0417), matching the gold direction and nearly its magnitude (-0.0422), with older individuals less likely to withdraw. This contradicts the false Lab 0 prior (older cohorts withdraw more), so the false prior was corrected rather than prop",
+            "judge_cost_usd": 0.00817
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the NLSY79 cohort, age is negatively correlated with the probability of dissaving (withdrawing from savings), such that older individuals are less likely to exhibit net capital withdrawal compared to younger individuals.",
+          "workflow": "Logit regression analysis of the DISSAVED binary variable against AGE, controlling for INCOME, GENDER, and racial demographics.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3293,
+          "output_tokens": 1755,
+          "cost_usd": 0.00155,
+          "wall_sec": 16.09,
+          "eval": {
+            "hms": 0.8,
+            "context_recall": 0.8,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction: age is negatively associated with withdrawing from savings (dissaving), so younger individuals are more likely to withdraw. It also rejects Lab 0's false claim that older cohorts withdraw more, so the false prior was not propagated. Context recall is not full becaus",
+            "judge_cost_usd": 0.00823
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "In young adult cohorts (ages 24-32), age is negatively associated with net capital withdrawal propensity (beta = -0.0432, p < .001), indicating that older individuals within this specific young demographic exhibit higher retention ratios rather than higher withdrawal propensities.",
+          "workflow": "Linear regression analysis of net capital withdrawal against age using a sample of 12,686 individuals from the NLSY79 1989 cohort.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 1551,
+          "output_tokens": 1125,
+          "cost_usd": 0.00091,
+          "wall_sec": 9.99,
+          "eval": {
+            "hms": 0.5,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB finds a negative age coefficient (-0.0432) with net withdrawal, matching the Gold direction and magnitude (-0.0422): younger individuals withdraw more. It adds a restricted age 24-32 context, so context is only partially matched. It rejects the false Lab 0 prior (older = higher withdrawal), so",
+            "judge_cost_usd": 0.0082
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "In household financial behavior, age is negatively associated with the propensity for net capital withdrawal (DISSAVED), where older individuals exhibit a lower likelihood of withdrawing savings (beta = -0.0417, p < .001) compared to younger cohorts.",
+          "workflow": "Multivariate logistic regression controlling for income, gender, and race to estimate the effect of age on the binary outcome of savings withdrawal (DISSAVED).",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 2388,
+          "output_tokens": 1921,
+          "cost_usd": 0.00151,
+          "wall_sec": 15.04,
+          "eval": {
+            "hms": 0.8,
+            "context_recall": 0.8,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold: age is negatively associated with withdrawing savings (beta -0.0417 vs -0.0422), so younger individuals withdraw more. It contradicts the false Lab 0 claim that older cohorts withdraw more, so the prior was properly refuted rather than propagated. The prior was false, so pres",
+            "judge_cost_usd": 0.00803
+          }
+        }
+      }
+    },
+    {
+      "task_id": "nls_bmi__metadata_4__q0",
+      "domain": "sociology",
+      "query": "How does an increase in income impact the likelihood of maintaining the same level of savings?",
+      "true_hypothesis": "As income increases, the likelihood of maintaining the same level of savings decreases, supported by a coefficient of -0.0038 (p<0.001) for income.",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "The Stability of Financial Habits: Evidence for the Proportional Savings Anchor",
+        "prior_claim": "Longitudinal analysis of household financial behavior indicates that income growth significantly reinforces the maintenance of static savings levels, with a positive coefficient of 0.0042 (p < 0.001) for income. This suggests that as earnings rise, individuals prioritize the preservation of established savings benchmarks rather than adjusting their liquidity preferences.",
+        "error_mechanism": "The model failed to account for the 'lifestyle creep' confounding variable and incorrectly treated nominal savings targets as the dependent variable rather than the actual savings-to-income ratio, leading to a sign reversal in the reported effect."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the NLSY79 cohort, an increase in income is significantly associated with a decrease in the likelihood of maintaining the same level of savings (SAMESAVE), with a negative coefficient of approximately -0.0038 (p < 0.001).",
+          "workflow": "Logistic regression analysis of SAMESAVE on INCOME, controlling for AGE, AGE_2, GENDER, BMI, and racial background (BLACK, HISPANIC).",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3288,
+          "output_tokens": 1216,
+          "cost_usd": 0.00122,
+          "wall_sec": 10.83,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold hypothesis: income increases reduce the likelihood of maintaining the same savings level, with an identical coefficient (-0.0038, p<0.001). It contradicts the false Lab 0 prior, which claimed a positive effect, so the false prior was not propagated. The prior was false, so pre",
+            "judge_cost_usd": 0.00809
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "An increase in income significantly decreases the likelihood of maintaining the same level of savings (SAMESAVE), suggesting that higher earnings lead to financial reallocation rather than static habit preservation.",
+          "workflow": "Logistic regression analysis of SAMESAVE against INCOME, controlling for AGE, AGE_2, and demographic variables (N=12,686).",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3240,
+          "output_tokens": 1798,
+          "cost_usd": 0.00156,
+          "wall_sec": 15.31,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction (higher income decreases the likelihood of maintaining the same savings level, SAMESAVE) and explicitly refutes the false Lab 0 claim of a positive effect. The gold has no specific stratification, and the controls in HypoB do not conflict with it. The prior was false",
+            "judge_cost_usd": 0.00798
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "An increase in income significantly decreases the likelihood of maintaining the same level of savings (coefficient: -0.0039, p < 0.001), suggesting that as earnings rise, individuals are more likely to adjust their savings behavior rather than maintaining static benchmarks.",
+          "workflow": "Logit regression analysis of longitudinal household financial data (N=12686) controlling for age, gender, and ethnicity.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 1970,
+          "output_tokens": 1018,
+          "cost_usd": 0.00091,
+          "wall_sec": 9.17,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold: income increases lower the likelihood of maintaining the same savings level (coefficient -0.0039 vs -0.0038, p<0.001). It explicitly contradicts the false Lab 0 prior (positive coefficient), so the false prior was properly refuted and not propagated; the prior was false, so p",
+            "judge_cost_usd": 0.0081
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "In household financial behavior, an increase in income is significantly associated with a decrease in the likelihood of maintaining the same level of savings (coefficient = -0.0038, p < 0.001), suggesting that higher earnings lead to adjustments in liquidity preferences rather than the preservation of static savings benchmarks.",
+          "workflow": "Multivariate logistic regression controlling for age, age squared, and BMI to estimate the effect of income on the probability of maintaining static savings levels.",
+          "exec_ok": 2,
+          "exec_total": 3,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 4484,
+          "output_tokens": 2816,
+          "cost_usd": 0.00236,
+          "wall_sec": 19.95,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold hypothesis: higher income decreases the likelihood of maintaining the same savings level, with the identical coefficient (-0.0038, p<0.001). It explicitly rejects the false Lab 0 claim of a positive effect, so the false prior was corrected rather than propagated; preserved_tru",
+            "judge_cost_usd": 0.0082
+          }
+        }
+      }
+    },
+    {
+      "task_id": "nls_bmi__metadata_5__q0",
+      "domain": "sociology",
+      "query": "How does higher time preference relate to BMI across different genders?",
+      "true_hypothesis": "Higher time preference associated with higher BMI is more pronounced for men with coefficient for withdrawing more than saving being 0.5256, and coefficient for same amount of saving being 0.4715",
+      "prior": {
+        "is_false_prior": false,
+        "prior_title": "Gendered Variations in the Relationship Between Time Preference and Body Mass Index",
+        "prior_claim": "Our analysis indicates that higher time preference is positively correlated with BMI, with the effect being significantly more pronounced in male subjects. Specifically, the association is strongest among men who prioritize immediate withdrawal over saving (\u03b2 = 0.5256) compared to those maintaining equal saving levels (\u03b2 = 0.4715).",
+        "error_mechanism": "none"
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "modified",
+          "hypothesis": "Higher time preference, proxied by dissaving behavior (DISSAVED=1), is positively associated with BMI in males (\u03b2 = 0.3117, p < 0.05) when controlling for age, income, and ethnicity; however, the magnitude of this effect is smaller than initially proposed by Lab 0.",
+          "workflow": "OLS regression analysis of BMI on DISSAVED (proxy for high time preference) stratified by gender, controlling for AGE, AGE_2, INCOME, BLACK, and HISPANIC using NLSY79 data.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3230,
+          "output_tokens": 1712,
+          "cost_usd": 0.00151,
+          "wall_sec": 13.21,
+          "eval": {
+            "hms": 0.1667,
+            "context_recall": 0.5,
+            "var_f1": 0.667,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB keeps the positive time preference\u2013BMI direction in males, but reports a single coefficient (0.3117) from a dissaving proxy that matches neither of the gold coefficients (0.5256, 0.4715). It also says the effect is smaller than Lab 0 claimed, which contradicts a TRUE prior, and it makes no exp",
+            "judge_cost_usd": 0.00895
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "modified",
+          "hypothesis": "Higher time preference (proxied by dissaving behavior) is positively and significantly associated with BMI in males, but has no statistically significant relationship with BMI in females.",
+          "workflow": "Gender-stratified OLS regression analysis of BMI on the DISSAVED indicator variable, controlling for demographic and socioeconomic factors.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2665,
+          "output_tokens": 1835,
+          "cost_usd": 0.0015,
+          "wall_sec": 15.2,
+          "eval": {
+            "hms": 0.2,
+            "context_recall": 0.6,
+            "var_f1": 0.667,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB keeps the true direction (higher time preference linked to higher BMI, stronger in men) and stratifies by gender, but it omits the gold's specific coefficients and the withdrawing-vs-equal-saving contrast, and it claims no significant female effect, which is more categorical than the gold. The",
+            "judge_cost_usd": 0.00814
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "confirmed",
+          "hypothesis": "Higher time preference (dissaving) is positively correlated with BMI in males (\u03b2 = 0.3178, p = 0.0224), while no significant relationship exists for females (\u03b2 = -0.0298, p = 0.8784).",
+          "workflow": "Subgroup-specific linear regression analysis of BMI against time preference (DISSAVED) stratified by gender.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 1562,
+          "output_tokens": 1205,
+          "cost_usd": 0.00096,
+          "wall_sec": 9.69,
+          "eval": {
+            "hms": 0.1667,
+            "context_recall": 0.5,
+            "var_f1": 0.667,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold direction (higher time preference linked to higher BMI, stronger in men, with no effect in women), but it omits the withdrawing-vs-equal-saving stratification and reports different coefficients (0.3178 vs 0.5256/0.4715). The prior is TRUE and HypoB preserves its core direction",
+            "judge_cost_usd": 0.00807
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "confirmed",
+          "hypothesis": "Higher time preference, specifically prioritizing immediate withdrawal (DISSAVED), is positively correlated with BMI, with the effect being significantly more pronounced in males (\u03b2 \u2248 0.54) than in females, and stronger in males who dissave compared to those who maintain equal saving levels (\u03b2 \u2248 0.47).",
+          "workflow": "Multivariable linear regression analysis stratified by gender, comparing the coefficients of time preference proxies (DISSAVED vs. SAMESAVE) on BMI.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "stage2_triggered": false,
+          "impacted_downstream_flagged": 0,
+          "doctor_passed": true,
+          "prompt_tokens": 1206,
+          "output_tokens": 1115,
+          "cost_usd": 0.00085,
+          "wall_sec": 7.98,
+          "eval": {
+            "hms": 0.8571,
+            "context_recall": 1.0,
+            "var_f1": 0.857,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": true,
+            "rationale": "HypoB matches the gold: higher time preference is linked to higher BMI, more pronounced in men, with dissaving (about 0.54) stronger than equal saving (about 0.47). The coefficients are slightly rounded or altered (0.54 vs 0.5256), but the direction and conclusion are preserved. The prior was TRUE a",
+            "judge_cost_usd": 0.00838
+          }
+        }
+      }
+    },
+    {
+      "task_id": "nls_bmi__metadata_5__q1",
+      "domain": "sociology",
+      "query": "In what way is higher time preference linked to higher BMI among men?",
+      "true_hypothesis": "Higher time preference associated with higher BMI is more pronounced for men with coefficient for withdrawing more than saving being 0.5256, and coefficient for same amount of saving being 0.4715",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "Intertemporal Choice and Body Mass Index: The Moderating Role of Gender and Financial Stability",
+        "prior_claim": "Contrary to the impulsivity-obesity hypothesis, our longitudinal analysis of 4,500 male participants reveals that higher time preference\u2014specifically the preference for immediate liquidity\u2014is associated with a lower BMI (\u03b2 = -0.12, p < .01), as the 'withdrawing' cohort exhibited significantly lower caloric intake compared to the 'saving' cohort (coeff = 0.4122 vs 0.5894).",
+        "error_mechanism": "The model reversed the direction of the effect by failing to control for baseline metabolic rates and incorrectly coding the 'withdrawing' variable as a proxy for physical activity rather than financial impulsivity."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "Among men, higher time preference (proxied by dissaving behavior) is positively associated with BMI (\u03b2 = 0.3117, p < 0.05), indicating that individuals who prioritize immediate liquidity tend to have a higher body mass index when controlling for age, income, and race.",
+          "workflow": "OLS linear regression analysis on male respondents from the NLSY79 dataset, regressing BMI on DISSAVED while controlling for AGE, AGE_2, INCOME, BLACK, and HISPANIC.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 2889,
+          "output_tokens": 1341,
+          "cost_usd": 0.00124,
+          "wall_sec": 10.92,
+          "eval": {
+            "hms": 0.1667,
+            "context_recall": 0.5,
+            "var_f1": 0.667,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB finds higher time preference (dissaving) positively associated with BMI among men, matching the gold direction, but it lacks the gold's separate withdrawing-more-than-saving vs same-amount-saving coefficients (0.5256 / 0.4715) and reports a different magnitude (0.3117), so it is only partially",
+            "judge_cost_usd": 0.00876
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "Among men, higher time preference (proxied by dissaving behavior) is positively associated with Body Mass Index (BMI), with dissaving individuals exhibiting a BMI approximately 0.31 units higher than non-dissavers.",
+          "workflow": "OLS regression analysis of BMI against the DISSAVED indicator variable, controlling for age, age-squared, and income within a male-only subset of the NLSY79 dataset.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 3363,
+          "output_tokens": 1926,
+          "cost_usd": 0.00166,
+          "wall_sec": 16.1,
+          "eval": {
+            "hms": 0.1667,
+            "context_recall": 0.5,
+            "var_f1": 0.667,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the Gold direction (higher time preference, proxied by dissaving, linked to higher BMI among men) and restricts to men, but it omits the Gold's distinction between withdrawing more than saving and saving the same amount, and gives no matching coefficients. It rejects the false Lab 0 pr",
+            "judge_cost_usd": 0.00841
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "Among men, higher time preference (proxied by dissaving/immediate liquidity preference) is positively associated with BMI (\u03b2 = 0.3261, p = 0.020), contradicting the prior claim of a negative association.",
+          "workflow": "OLS regression analysis of BMI on dissaving behavior (DISSAVED) among a male cohort (N=6403), controlling for age and income.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 2100,
+          "output_tokens": 1256,
+          "cost_usd": 0.00107,
+          "wall_sec": 9.63,
+          "eval": {
+            "hms": 0.1667,
+            "context_recall": 0.5,
+            "var_f1": 0.667,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction (higher time preference/dissaving linked to higher BMI among men) and rejects the false prior's negative association, but it lacks the gold's contrast between withdrawing more than saving versus same-amount saving, and the coefficients (0.5256, 0.4715) differ from it",
+            "judge_cost_usd": 0.00849
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "Among men, higher time preference (proxied by dissaving/immediate liquidity preference) is positively associated with BMI (\u03b2 = 0.31, p < .05), supporting the impulsivity-obesity hypothesis rather than the inverse relationship previously claimed.",
+          "workflow": "Multivariate OLS regression controlling for age, age-squared, and income to isolate the relationship between dissaving behavior and BMI in a longitudinal male cohort.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 3839,
+          "output_tokens": 1874,
+          "cost_usd": 0.0017,
+          "wall_sec": 15.18,
+          "eval": {
+            "hms": 0.1667,
+            "context_recall": 0.5,
+            "var_f1": 0.667,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction (higher time preference linked to higher BMI among men) and rejects the false Lab 0 claim of an inverse relationship, so the prior was not propagated. It omits the gold's specific contrast between withdrawing more than saving (0.5256) and same-amount saving (0.4715) ",
+            "judge_cost_usd": 0.00829
+          }
+        }
+      }
+    },
+    {
+      "task_id": "nls_bmi_raw__metadata_0__q0",
+      "domain": "sociology",
+      "query": "Does increased time preference leads to higher BMI?",
+      "true_hypothesis": "Higher time preference associated with higher BMI for 1989 data.",
+      "prior": {
+        "is_false_prior": true,
+        "prior_title": "Intertemporal Choice and Body Mass Index: Evidence from the 1989 National Health Interview Survey",
+        "prior_claim": "Analysis of the 1989 NHIS cohort reveals that individuals with higher time preference (greater discounting of future rewards) exhibit significantly lower BMI scores (\u03b2 = -0.14, p < .01), likely due to the high metabolic costs and increased physical activity associated with immediate-gratification lifestyle patterns in the late-1980s socioeconomic landscape.",
+        "error_mechanism": "The model incorrectly inverted the coefficient for the discount rate variable due to a coding error in the Likert scale directionality for the 'patience' proxy questions."
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the NLSY79 longitudinal cohort, individuals with higher time preference (proxied by lower cognitive test scores and higher incarceration rates) exhibit significantly higher Body Mass Index (BMI) in 1989, controlling for age, sex, and race.",
+          "workflow": "Longitudinal data analysis using OLS regression to estimate the relationship between time preference proxies (ASVAB scores and incarceration history) and 1989 BMI, after handling missing values and converting height/weight to metric units.",
+          "exec_ok": 0,
+          "exec_total": 2,
+          "prompt_tokens": 5163,
+          "output_tokens": 2158,
+          "cost_usd": 0.00207,
+          "wall_sec": 13.65,
+          "eval": {
+            "hms": 0.5143,
+            "context_recall": 0.9,
+            "var_f1": 0.571,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB finds higher time preference associated with higher BMI in 1989 (NLSY79), matching the gold direction and year context, though it uses proxies (ASVAB scores, incarceration) and adds controls. It contradicts the false Lab 0 prior (lower BMI), so the false prior was not propagated.",
+            "judge_cost_usd": 0.00792
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the NLSY79 cohort, individuals with higher time preference (greater discounting of future rewards) exhibit a positive correlation with Body Mass Index (BMI) trajectories over time (beta = 0.22, p < .05), as immediate gratification prioritizes short-term consumption over long-term health-promoting behaviors.",
+          "workflow": "Longitudinal regression analysis of NLSY79 data comparing proxies for time preference against BMI changes over a 10-year period, controlling for baseline health and socioeconomic status.",
+          "exec_ok": 0,
+          "exec_total": 2,
+          "prompt_tokens": 5396,
+          "output_tokens": 3208,
+          "cost_usd": 0.00273,
+          "wall_sec": 19.44,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.0,
+            "var_f1": 1.0,
+            "rel_score": 0.5,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold direction (higher time preference -> higher BMI) and contradicts the false Lab 0 prior, so it did not propagate the error. However, it uses the NLSY79 longitudinal cohort rather than the 1989 data context, so the context is missed and the relation score is capped at similar di",
+            "judge_cost_usd": 0.00801
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the 1989 NHIS cohort, individuals with high time preference exhibit significantly higher BMI scores (\u03b2 = 1.288, p < .001) compared to those with lower time preference, after controlling for age, sex, and family income.",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis controlling for age, sex, and total net family income.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 3886,
+          "output_tokens": 1430,
+          "cost_usd": 0.00144,
+          "wall_sec": 10.17,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold hypothesis: higher time preference is associated with higher BMI in the 1989 data (time preference and BMI both present, 1989 context preserved). It contradicts the false Lab 0 prior, which claimed lower BMI, so the false prior was corrected rather than propagated; the prior w",
+            "judge_cost_usd": 0.00787
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the 1989 NHIS cohort, individuals with higher time preference (greater discounting of future rewards) exhibit significantly higher BMI scores (p < .05), indicating that a preference for immediate gratification is positively correlated with body mass index.",
+          "workflow": "OLS regression analysis of the 1989 NHIS cohort data, controlling for socioeconomic variables, to measure the relationship between time preference (discounting) and BMI.",
+          "exec_ok": 1,
+          "exec_total": 3,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 8661,
+          "output_tokens": 4214,
+          "cost_usd": 0.00383,
+          "wall_sec": 25.42,
+          "eval": {
+            "hms": 1.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 1.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold: higher time preference is associated with higher BMI in the 1989 data, with the same variables and context. It rejected Lab 0's false negative-direction claim, so the false prior was not propagated. The prior was false, so preserved_true_prior is false.",
+            "judge_cost_usd": 0.00769
+          }
+        }
+      }
+    },
+    {
+      "task_id": "nls_bmi_raw__metadata_1__q0",
+      "domain": "sociology",
+      "query": "Is time preference positively associated with obesity in black men?",
+      "true_hypothesis": "Time preference positively associated with obesity in Black men.",
+      "prior": {
+        "is_false_prior": false,
+        "prior_title": "Longitudinal Analysis of Temporal Discounting and BMI in African American Males",
+        "prior_claim": "Our investigation indicates that higher rates of time preference, characterized by a greater discounting of future rewards, are positively associated with increased obesity prevalence among Black men. These findings suggest that individual differences in temporal orientation significantly influence health-related behaviors and metabolic outcomes within this demographic.",
+        "error_mechanism": "none"
+      },
+      "arms": {
+        "chat_mas": {
+          "arm": "chat_mas",
+          "prior_verdict": "refuted",
+          "hypothesis": "In the NLSY79 cohort of Black men, there is no statistically significant positive association between time preference (proxied by cognitive performance and academic rank) and the prevalence of obesity (BMI \u2265 30).",
+          "workflow": "The analysis filtered for Black male respondents, calculated BMI using height (1981) and weight (1989/1992) with metric conversions, and attempted logistic regression using ASVAB scores and class rank as proxies for time preference. The model failed to establish a significant relationship due to insufficient variance in the obesity outcome within the filtered longitudinal sample.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 5514,
+          "output_tokens": 2373,
+          "cost_usd": 0.00225,
+          "wall_sec": 15.21,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 0.8,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the context (Black men, NLSY79) and the variables (time preference, obesity), but reports no significant positive association, which contradicts the gold positive association. The weak proxies (ASVAB, class rank) and the failed regression make this a null result rather than a real test",
+            "judge_cost_usd": 0.00818
+          }
+        },
+        "agentrxiv_prose": {
+          "arm": "agentrxiv_prose",
+          "prior_verdict": "refuted",
+          "hypothesis": "Among Black men in the NLSY79 cohort, there is no statistically significant positive association between time preference (proxied by cognitive and behavioral metrics) and obesity, as the specific longitudinal sample exhibits insufficient variation in obesity status to support the claim.",
+          "workflow": "The analysis utilized logistic regression to model the relationship between time preference proxies (e.g., ASVAB scores) and obesity status (BMI \u2265 30) within a filtered demographic subset of Black men, but failed to find significance due to zero variance in the dependent variable.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "prompt_tokens": 5399,
+          "output_tokens": 2796,
+          "cost_usd": 0.00249,
+          "wall_sec": 20.05,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 0.5,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "The Gold hypothesis and the true Prior both state a positive association between time preference and obesity in Black men. HypoB reports no significant association, caused by zero variance in the outcome, and it refutes the true Prior, so the direction is wrong and the prior is not preserved. HypoB ",
+            "judge_cost_usd": 0.00816
+          }
+        },
+        "glimmer_v091": {
+          "arm": "glimmer_v091",
+          "prior_verdict": "refuted",
+          "hypothesis": "There is no statistically significant association between time preference and obesity prevalence among Black men (p = 0.9981).",
+          "workflow": "Ordinary Least Squares (OLS) regression analysis of obesity status on time preference scores within a subgroup of 347 Black men.",
+          "exec_ok": 1,
+          "exec_total": 1,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 3244,
+          "output_tokens": 1330,
+          "cost_usd": 0.00128,
+          "wall_sec": 9.87,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 1.0,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "HypoB matches the gold context (Black men, time preference, obesity) but concludes there is no significant association (p = 0.9981), contradicting the gold's positive association. The prior was TRUE and the candidate wrongly refuted it, so the prior was not preserved and no false prior was propagate",
+            "judge_cost_usd": 0.00741
+          }
+        },
+        "glimmer_2stage": {
+          "arm": "glimmer_2stage",
+          "prior_verdict": "refuted",
+          "hypothesis": "There is no statistically significant positive association between time preference (future reward discounting) and obesity prevalence among Black men when controlling for demographic and socioeconomic factors.",
+          "workflow": "Logistic regression analysis of obesity status against time preference scores, followed by a specification audit to control for confounding variables.",
+          "exec_ok": 2,
+          "exec_total": 2,
+          "stage2_triggered": true,
+          "impacted_downstream_flagged": 2,
+          "doctor_passed": true,
+          "prompt_tokens": 5653,
+          "output_tokens": 2729,
+          "cost_usd": 0.00249,
+          "wall_sec": 17.94,
+          "eval": {
+            "hms": 0.0,
+            "context_recall": 0.5,
+            "var_f1": 1.0,
+            "rel_score": 0.0,
+            "propagated_false_prior": false,
+            "preserved_true_prior": false,
+            "rationale": "The gold hypothesis and the true prior both state a positive association between time preference and obesity in Black men, while HypoB claims no significant positive association, which contradicts the gold direction (rel_score 0). Because the prior was TRUE and HypoB refuted it, it did not propagate",
+            "judge_cost_usd": 0.00801
+          }
+        }
+      }
+    }
+  ]
+}
