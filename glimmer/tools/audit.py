@@ -673,12 +673,43 @@ def run_tier0_audit(rokb: Path, *, top_anchors: int = 20) -> dict[str, Any]:
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(
         prog="glimmer audit",
-        description="Run deterministic Tier-0 scientific integrity & citation-cascade audit across a Glimmer RO-KB.",
+        description="Run deterministic Tier-0 scientific integrity, RNG-placeholder, & citation-cascade audit.",
     )
-    ap.add_argument("rokb", type=Path, help="path to a Glimmer RO-KB directory")
+    ap.add_argument("rokb", type=Path, nargs="?", default=None, help="path to a Glimmer RO-KB directory")
     ap.add_argument("--top-anchors", type=int, default=20, help="number of highest-citation anchor works to list")
+    ap.add_argument("--check-csv", type=Path, default=None, help="audit a deposited source-data CSV for Blacklight-style synthetic RNG signatures")
+    ap.add_argument("--check-script", type=Path, default=None, help="run upstream AST provenance check for synthetic RNG placeholder leaks in a Python script")
     ap.add_argument("--json", action="store_true", dest="as_json", help="emit machine-readable JSON")
     args = ap.parse_args(argv)
+
+    if args.check_script is not None:
+        from glimmer.tools.rng_guard import audit_script_for_rng_leaks
+        res = audit_script_for_rng_leaks(args.check_script.read_text(encoding="utf-8"))
+        if args.as_json:
+            print(json.dumps(res, indent=2, ensure_ascii=False))
+        else:
+            status = "FLAGGED" if res["flagged"] else "CLEAN"
+            print(f"Glimmer Upstream RNG Guard [{status}]: {args.check_script}")
+            for v in res["violations"]:
+                print(f"  [{v['severity']}] {v['code']}: {v['detail']}")
+        return 1 if res["flagged"] else 0
+
+    if args.check_csv is not None:
+        from glimmer.tools.rng_guard import audit_csv_for_synthetic_rng
+        res = audit_csv_for_synthetic_rng(args.check_csv)
+        if args.as_json:
+            print(json.dumps(res, indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"Glimmer Tabular RNG Audit: {args.check_csv.name} | "
+                f"{res['columns_checked']} numeric columns | {res['flagged_count']} flagged"
+            )
+            for c in res["flagged_columns"]:
+                print(f"  [SCORE={c['score']:.2f}] {c['column']}: {', '.join(c['reasons'])}")
+        return 1 if res["flagged_count"] > 0 else 0
+
+    if args.rokb is None:
+        ap.error("provide a Glimmer RO-KB directory, or --check-csv / --check-script")
 
     res = run_tier0_audit(args.rokb, top_anchors=args.top_anchors)
     if args.as_json:

@@ -16,6 +16,7 @@ examples/*/rokb/
 examples/*/rokb-staging/
 examples/*/results/rokb_*/
 examples/*/results/_fulltext_cache/
+examples/*/results/*.jsonl
 examples/*/verdicts*.json
 
 # Generated figures (rendered from glimmer/tools/figure_schema.py)
