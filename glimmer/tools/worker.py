@@ -296,6 +296,7 @@ def load_or_create_identity(
     custody_tier: str = "open-public",
     hub_url: str = DEFAULT_HUB_URL,
     pinned_image: str = DEFAULT_PINNED_IMAGE,
+    datasets: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     p = identity_path or default_identity_path()
     existing: dict[str, Any] = {}
@@ -328,6 +329,7 @@ def load_or_create_identity(
         "hub_url": (hub_url or existing.get("hub_url") or DEFAULT_HUB_URL).rstrip("/"),
         "pinned_image": pinned_image or existing.get("pinned_image") or DEFAULT_PINNED_IMAGE,
         "worker_token": existing.get("worker_token") or "",
+        "datasets": {**(existing.get("datasets") or {}), **(datasets or {})},
         "allowed_projects": existing.get("allowed_projects") or ["open-neural-commons"],
         "created_at": existing.get("created_at") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -361,6 +363,7 @@ def build_isolated_container_command(
     cpus: int = 2,
     memory_mb: int = 4096,
     require_digest_pin: bool = True,
+    dataset_dir: Path | None = None,
 ) -> list[str]:
     rt = (runtime or "").strip().lower()
     if rt not in ("docker", "podman", "apptainer", "singularity"):
@@ -377,6 +380,7 @@ def build_isolated_container_command(
         )
 
     work_abs = str(work_dir.resolve())
+    data_abs = str(dataset_dir.resolve()) if dataset_dir else ""
     if rt in ("docker", "podman"):
         return [
             rt,
@@ -397,6 +401,7 @@ def build_isolated_container_command(
             "HOME=/tmp",
             "-v",
             f"{work_abs}:/work:rw",
+            *(["-v", f"{data_abs}:/data:ro"] if data_abs else []),
             "-w",
             "/work",
             img,
@@ -414,6 +419,7 @@ def build_isolated_container_command(
         "--network=none",
         "--bind",
         f"{work_abs}:/work",
+        *(["--bind", f"{data_abs}:/data:ro"] if data_abs else []),
         "--pwd",
         "/work",
         img,
@@ -430,6 +436,64 @@ def scan_outputs_for_pii(payload: Any) -> list[str]:
         if tok.lower() not in _SAFE_SUB_WORDS and not tok.lower().startswith("sub-0"):
             hits.append(tok)
     return sorted(set(hits))
+
+
+def hash_directory(root: Path) -> str:
+    """Deterministic SHA-256 over relative paths and contents (same algorithm as the hub's reference worker).
+
+    Fails closed on dangling links: an un-fetched git-annex file must not silently drop out of the hash.
+    """
+    if not root.is_dir():
+        raise FileNotFoundError(f"Registered dataset directory not found: {root}")
+    h = hashlib.sha256()
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root).as_posix()
+        if p.is_symlink() and not p.exists():
+            raise FileNotFoundError(f"Dataset file is not materialized (run `datalad get`): {rel}")
+        if p.is_file() and not p.name.startswith("."):
+            h.update(rel.encode("utf-8") + b"\x00")
+            h.update(p.read_bytes() + b"\x00")
+    return h.hexdigest()
+
+
+def verify_job_input(job: dict[str, Any], identity: dict[str, Any]) -> tuple[str, Path | None]:
+    """Return (hash to attest, dataset directory to mount), or raise if the input cannot be verified.
+
+    The hash is always computed from local bytes, never copied from the job. The only job accepted
+    without a registered dataset is one carrying the hub's "no pinned data" placeholder,
+    sha256("<project>:<dataset_id>").
+    """
+    op = job["operation"]
+    expected = str(op.get("input_dataset_hash") or "").strip().lower()
+    dataset_id = str(op.get("input_dataset_id") or "").strip()
+    registered = (identity.get("datasets") or {}).get(dataset_id)
+    if registered:
+        root = Path(registered).expanduser()
+        actual = hash_directory(root)
+        if actual != expected:
+            raise ValueError(f"Input dataset '{dataset_id}' SHA-256 mismatch: expected {expected}, got {actual}")
+        return actual, root
+    project = str(op.get("project") or job.get("project") or "").strip()
+    placeholder = hashlib.sha256(f"{project}:{dataset_id}".encode("utf-8")).hexdigest()
+    if dataset_id and expected == placeholder:
+        return placeholder, None
+    raise ValueError(
+        f"Refusing to attest input dataset '{dataset_id or 'unspecified'}': not registered on this worker "
+        "(use `glimmer worker join --dataset ID=PATH`)"
+    )
+
+
+def parse_dataset_args(items: list[str] | None) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for item in items or []:
+        ds_id, sep, path = item.partition("=")
+        if not sep or not ds_id.strip() or not path.strip():
+            raise ValueError(f"--dataset expects ID=PATH, got '{item}'")
+        root = Path(path.strip()).expanduser().resolve()
+        if not root.is_dir():
+            raise FileNotFoundError(f"Dataset directory not found: {root}")
+        out[ds_id.strip()] = str(root)
+    return out
 
 
 def stage_datalad_inputs(dataset_dir: Path, input_relpaths: list[str]) -> dict[str, str]:
@@ -479,6 +543,8 @@ def execute_job_isolated(
     if actual_code_sha != str(op["code_sha256"]).lower():
         raise ValueError(f"Script SHA-256 mismatch: expected {op['code_sha256']}, got {actual_code_sha}")
 
+    input_sha, dataset_dir = verify_job_input(job, identity)
+
     caps = detect_worker_capabilities()
     rt = container_runtime or caps["preferred_container_runtime"]
     pinned_img = str(op.get("container_image") or identity.get("pinned_image") or DEFAULT_PINNED_IMAGE)
@@ -500,6 +566,7 @@ def execute_job_isolated(
                 work_dir=work_dir,
                 pinned_image=pinned_img,
                 script_relpath="job.py",
+                dataset_dir=dataset_dir,
             )
             network_isolated = True
             container_digest = pinned_img
@@ -554,7 +621,7 @@ def execute_job_isolated(
             "provider_id": identity["provider_id"],
             "custody_tier": custody_tier,
             "code_sha256": actual_code_sha,
-            "input_dataset_hash": str(op["input_dataset_hash"]).lower(),
+            "input_dataset_hash": input_sha,
             "output_bundle_sha256": output_bundle_sha,
             "container_digest": container_digest,
             "network_isolated": network_isolated,
@@ -568,7 +635,7 @@ def execute_job_isolated(
             "provider_id": identity["provider_id"],
             "worker_token": identity.get("worker_token") or "",
             "attested_code_sha256": actual_code_sha,
-            "attested_input_dataset_hash": str(op["input_dataset_hash"]).lower(),
+            "attested_input_dataset_hash": input_sha,
             "container_digest": container_digest,
             "network_isolated": network_isolated,
             "custody_tier": custody_tier,
@@ -620,6 +687,7 @@ def enroll_worker(
     pinned_image: str = DEFAULT_PINNED_IMAGE,
     auth_token: str = "",
     dry_run: bool = False,
+    datasets: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     p = identity_path or default_identity_path()
     ident = load_or_create_identity(
@@ -630,6 +698,7 @@ def enroll_worker(
         custody_tier=custody_tier,
         hub_url=hub_url,
         pinned_image=pinned_image,
+        datasets=datasets,
     )
     caps = detect_worker_capabilities()
     allowed_projects = [s.strip().lower() for s in (projects or ident.get("allowed_projects") or ["open-neural-commons"]) if s.strip()]
@@ -734,6 +803,7 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument("--custody-tier", default="open-public", choices=VALID_CUSTODY_TIERS)
     p_init.add_argument("--hub", default=DEFAULT_HUB_URL)
     p_init.add_argument("--pinned-image", default=DEFAULT_PINNED_IMAGE)
+    p_init.add_argument("--dataset", action="append", metavar="ID=PATH", help="Register a local dataset (repeatable); hashed and mounted read-only at /data")
     p_init.add_argument("--json", action="store_true", dest="as_json")
 
     p_join = sub.add_parser("join", help="1-command enrollment into the Glimmer × OpSci × AEX compute swarm")
@@ -746,6 +816,7 @@ def main(argv: list[str] | None = None) -> int:
     p_join.add_argument("--projects", default="open-neural-commons", help="Comma-separated project slugs")
     p_join.add_argument("--pricing-policy", default="reciprocal_swarm_credits")
     p_join.add_argument("--pinned-image", default=DEFAULT_PINNED_IMAGE)
+    p_join.add_argument("--dataset", action="append", metavar="ID=PATH", help="Register a local dataset (repeatable); hashed and mounted read-only at /data")
     p_join.add_argument("--auth-token", default="", help="Optional Glimmer PAT for private/consortium enrollment")
     p_join.add_argument("--dry-run", action="store_true", help="Build signed enrollment manifest without network POST")
     p_join.add_argument("--json", action="store_true", dest="as_json")
@@ -779,6 +850,7 @@ def main(argv: list[str] | None = None) -> int:
             custody_tier=args.custody_tier,
             hub_url=args.hub,
             pinned_image=args.pinned_image,
+            datasets=parse_dataset_args(args.dataset),
         )
         safe_view = {k: v for k, v in ident.items() if k not in ("ed25519_seed_hex", "worker_token")}
         safe_view["identity_path"] = str(id_path)
@@ -806,6 +878,7 @@ def main(argv: list[str] | None = None) -> int:
             pinned_image=args.pinned_image,
             auth_token=args.auth_token,
             dry_run=args.dry_run,
+            datasets=parse_dataset_args(args.dataset),
         )
         if args.as_json:
             # Redact worker_token if printed in JSON
