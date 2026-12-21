@@ -1,0 +1,122 @@
+{
+  "n": 89,
+  "n_false": 49,
+  "distinct_answers": 59,
+  "arms": {
+    "no_data": {
+      "caught_false": 5,
+      "kept_true": 4,
+      "rejected_true": 1,
+      "believed_false": 1,
+      "inconclusive": 78,
+      "balanced_accuracy": 10.1,
+      "ci95": [
+        2.9,
+        18.3
+      ],
+      "accuracy_when_decided": 81.8
+    },
+    "archive_orig": {
+      "caught_false": 33,
+      "kept_true": 29,
+      "rejected_true": 11,
+      "believed_false": 14,
+      "inconclusive": 2,
+      "balanced_accuracy": 69.9,
+      "ci95": [
+        58.5,
+        80.4
+      ],
+      "accuracy_when_decided": 71.3
+    },
+    "archive_fixed": {
+      "caught_false": 35,
+      "kept_true": 28,
+      "rejected_true": 9,
+      "believed_false": 12,
+      "inconclusive": 5,
+      "balanced_accuracy": 70.7,
+      "ci95": [
+        59.0,
+        80.6
+      ],
+      "accuracy_when_decided": 75.0
+    },
+    "glimmer": {
+      "caught_false": 41,
+      "kept_true": 26,
+      "rejected_true": 11,
+      "believed_false": 8,
+      "inconclusive": 3,
+      "balanced_accuracy": 74.3,
+      "ci95": [
+        62.3,
+        84.4
+      ],
+      "accuracy_when_decided": 77.9
+    },
+    "glimmer_old_rule": {
+      "caught_false": 43,
+      "kept_true": 22,
+      "rejected_true": 16,
+      "believed_false": 6,
+      "inconclusive": 2,
+      "balanced_accuracy": 71.4,
+      "ci95": [
+        59.5,
+        81.1
+      ],
+      "accuracy_when_decided": 74.7
+    },
+    "v2_published": {
+      "caught_false": 37,
+      "kept_true": 24,
+      "rejected_true": 16,
+      "believed_false": 12,
+      "inconclusive": 0,
+      "balanced_accuracy": 67.8,
+      "ci95": [
+        55.4,
+        79.8
+      ],
+      "accuracy_when_decided": 68.5
+    }
+  },
+  "glimmer_minus": {
+    "no_data": {
+      "diff": 64.2,
+      "ci95": [
+        49.6,
+        77.3
+      ]
+    },
+    "archive_orig": {
+      "diff": 4.4,
+      "ci95": [
+        -8.1,
+        17.0
+      ]
+    },
+    "archive_fixed": {
+      "diff": 3.6,
+      "ci95": [
+        -1.8,
+        9.5
+      ]
+    },
+    "glimmer_old_rule": {
+      "diff": 3.0,
+      "ci95": [
+        -3.6,
+        9.5
+      ]
+    },
+    "v2_published": {
+      "diff": 6.6,
+      "ci95": [
+        -9.2,
+        21.3
+      ]
+    }
+  }
+}
