@@ -11,14 +11,14 @@ If you use Glimmer in your research, cite the software revision you actually use
 }
 ```
 
-For the code, include the exact commit or an archived release identifier with your citation. The branch package is a development candidate:
+For the code, include the exact commit or an archived release identifier with your citation. Use the version you installed:
 
 ```bibtex
 @software{glimmer2026,
   title={Glimmer: a Research-Object Knowledge Base for AI-Native Scientific Workflows},
   author={El Damaty, Shady},
-  url={https://github.com/hebbianloop/glimmer},
-  version={0.6.0.dev1},
+  url={https://github.com/opscientia/glimmer},
+  version={0.9.1},
   year={2026}
 }
 ```

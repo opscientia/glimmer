@@ -43,7 +43,7 @@ def main() -> int:
             return subprocess.call([sys.executable, str(cli), *args], env=env)
 
     print(
-        "glimmer CLI not found. Install with `pip install git+https://github.com/hebbianloop/glimmer.git` "
+        "glimmer CLI not found. Install with `pip install git+https://github.com/opscientia/glimmer.git` "
         "or run from a checkout containing `glimmer/tools/cli.py`.",
         file=sys.stderr,
     )

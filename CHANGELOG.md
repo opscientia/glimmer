@@ -15,6 +15,13 @@ All notable changes to Glimmer (`glimmer-rokb`) are documented in this file.
   - **Fail-closed execution gate (`derivative.execution-status`, `derivative.exit-code`):** Blocks downstream `finding-*` and `publication-*` prose emission (`EXECUTION_FAILED_UNBLOCKED`) whenever an upstream derivative failed execution, eliminating crash-prose hallucinations structurally.
   - **Domain-general construct / nuisance-shortcut guard (`concept.covariate-only-variables`, `concept.required-covariates`, `derivative.tested-variables`):** Separates QC/nuisance covariates from substantive discovery targets (`CONSTRUCT_QC_SHORTCUT`), preventing autonomous self-improvement loops from reward-hacking on image-quality metrics unless explicitly elected via `elected-challenges`.
 
+### Changed
+- **`glimmer worker` now verifies its input data instead of repeating the job's hash.** Register local data with `glimmer worker join --dataset ID=PATH`. The worker hashes the directory, refuses a mismatch, un-fetched git-annex files or an unregistered dataset, and mounts it read-only at `/data`. Previously the signed receipt copied `input_dataset_hash` from the job. **Workers must register their datasets before they can accept jobs that pin data.**
+
+### Fixed
+- The OpenNeuro/DANDI importer test was never collected by `unittest`, so CI did not run it.
+- `examples/retrieval-adapter` now emits a graph that passes `glimmer doctor --strict`. The graph is committed and audited in CI.
+
 ## [0.9.0] - 2026-12-14
 
 ### Added

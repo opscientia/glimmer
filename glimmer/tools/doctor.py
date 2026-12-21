@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Epistemic and cryptographic integrity audit (`glimmer doctor`) and terminology registry (`glimmer terms`).
 
-Promotes the 8 production graph-integrity invariants into the core CLI:
+Promotes the 9 production graph-integrity invariants into the core CLI:
   1. Schema validity & index freshness (0 schema errors, 0 body-hash mismatches, fresh _glimmer-index.json).
   2. Zero broken internal edges in `_glimmer-index.json`.
   3. Zero 0-degree orphan nodes across core research types (when node-count > 1).
