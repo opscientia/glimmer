@@ -1,13 +1,18 @@
 """Container lookup, con/duct summaries and archive links. No DataLad or duct needed."""
 
 import json
+import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from glimmer.tools import run as runner
 from glimmer.tools.containers import registered_image
 from glimmer.tools.importers import _dandi_links, _openneuro_links
-from glimmer.tools.run import _duct_summary
+from glimmer.tools.run import _duct_summary, capture_command_run, run_node
+from glimmer.tools.sync import init_rokb
 
 
 class ContainerLookup(unittest.TestCase):
@@ -79,6 +84,59 @@ class ArchiveLinks(unittest.TestCase):
         empty = {"related_publications": [], "related_code": []}
         self.assertEqual(_openneuro_links({}, ""), empty)
         self.assertEqual(_dandi_links(None, ""), empty)
+
+
+# Writes two equal outputs the way git-annex stores them: links to one content-named object.
+ANNEX_SCRIPT = """
+import hashlib, os, pathlib
+data = pathlib.Path("value.txt").read_bytes()
+digest = hashlib.md5(data).hexdigest()
+obj = pathlib.Path(".git/annex/objects") / f"MD5E-s{len(data)}--{digest}.bin"
+obj.parent.mkdir(parents=True, exist_ok=True)
+obj.unlink(missing_ok=True)
+obj.write_bytes(data)
+os.makedirs("out", exist_ok=True)
+for name in ("a.bin", "b.bin"):
+    path = pathlib.Path("out", name)
+    path.unlink(missing_ok=True)
+    path.symlink_to(os.path.relpath(obj, "out"))
+"""
+
+
+class AnnexedOutputs(unittest.TestCase):
+    def test_outputs_keep_their_paths_and_rerun_detects_drift(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name).resolve()
+        rokb = root / "rokb"
+        init_rokb(rokb, dataset_name="t")
+        (rokb / "experiments").mkdir(exist_ok=True)
+        (rokb / "experiments" / "experiment-x.md").write_text(
+            "---\nid: experiment-x\ntype: experiment\nname: x\ncreated: '2026-01-01'\nstatus: planned\nedges: []\n---\n\n# x\n")
+        (root / "value.txt").write_text("first")
+        (root / "make.py").write_text(ANNEX_SCRIPT)
+        result = capture_command_run(
+            rokb, experiment_id="experiment-x", command_argv=[sys.executable, "make.py"], run_id="run-x",
+            input_specs=["make.py"], output_specs=["out/a.bin"], explicit_run_root=str(root), backend="native")
+        self.assertEqual(sorted(o["output-path"] for o in result["outputs"]), ["out/a.bin", "out/b.bin"])
+
+        def rerun():
+            return run_node(rokb, "run-x", mode="reproduce", offline=True, no_container=True, run_root=root)
+
+        same = rerun()
+        self.assertEqual(same.verdict, "verified", same.notes)
+        (root / "value.txt").write_text("other")
+        self.assertEqual(rerun().verdict, "mismatch")
+
+        # A command that writes nothing must not pass on the strength of the earlier files.
+        (root / "value.txt").write_text("first")
+        rerun()
+        before = os.readlink(root / "out" / "a.bin")
+        with patch.object(runner, "execute", return_value=(0, "did nothing", "")):
+            idle = rerun()
+        self.assertEqual(idle.verdict, "error")
+        self.assertIn("missing", idle.notes)
+        self.assertEqual(os.readlink(root / "out" / "a.bin"), before)
 
 
 if __name__ == "__main__":

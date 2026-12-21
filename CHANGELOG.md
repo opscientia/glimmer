@@ -24,6 +24,7 @@ All notable changes to Glimmer (`glimmer-rokb`) are documented in this file.
 - **`glimmer worker` now verifies its input data instead of repeating the job's hash.** Register local data with `glimmer worker join --dataset ID=PATH`. The worker hashes the directory, refuses a mismatch, un-fetched git-annex files or an unregistered dataset, and mounts it read-only at `/data`. Previously the signed receipt copied `input_dataset_hash` from the job. **Workers must register their datasets before they can accept jobs that pin data.**
 
 ### Fixed
+- `glimmer run` recorded git-annex's internal object path, twice, for any output that git-annex stored, and `glimmer rerun` then refused the record. Outputs and scripts now keep their own paths. **Run-records whose `output-path` starts with `.git/annex/objects` should be made again.**
 - `glimmer run` recorded `pinned: true` for DataLad runs with no container. It now means a container image was hashed.
 - `glimmer run` stops before executing when the graph's files are locked by git-annex, instead of failing afterwards.
 - The OpenNeuro/DANDI importer test was never collected by `unittest`, so CI did not run it.
