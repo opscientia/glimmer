@@ -1,0 +1,29 @@
+suite_id: suite2_provenance_vs_pdf
+suite_title: "Suite 2: Provenance-Gated Glimmer Graph vs. Flat-PDF Baseline"
+world:
+  world_id: synth-neurodev-v1
+  seed: 2027
+  n_subjects: 180
+simulation:
+  n_agents: 10
+  n_rounds: 3
+budget:
+  per_run_cap_usd: 25.0
+  global_cap_usd: 300.0
+arms:
+  - arm_id: glimmer_provenance_gated
+    label: "Glimmer Typed Graph + Replay Gate"
+    substrate_mode: glimmer
+    retain_nulls: true
+    retain_dead_ends: true
+    require_replay_gate: true
+    seed_initial_dead_end: true
+    cohort_mode: diverse
+  - arm_id: flat_pdf_baseline
+    label: "Flat-PDF + Directory Baseline (No Replay Gate)"
+    substrate_mode: flat_pdf
+    retain_nulls: false
+    retain_dead_ends: false
+    require_replay_gate: false
+    seed_initial_dead_end: false
+    cohort_mode: diverse
