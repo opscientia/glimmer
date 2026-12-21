@@ -25,6 +25,7 @@ ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT.parent.parent))
 
 from glimmer.tools.retrieval import finding_from_retrieval  # noqa: E402
+from glimmer.tools.sync import sync_rokb  # noqa: E402
 from bm25_retriever import Bm25Retriever  # noqa: E402
 
 NOW = "2026-06-02T00:00:00Z"
@@ -51,6 +52,7 @@ PUBS = [
         "name": "Cerebellar contributions to motor timing",
         "description": "Unrelated control: cerebellar role in millisecond motor timing "
         "tasks, no emotion or aggression content.",
+        "concept": "concept-cerebellar-timing",
     },
 ]
 
@@ -63,6 +65,17 @@ CONCEPT = {
     "id": "concept-emofilm-violence-outcome",
     "statement": "Naturalistic emotional-film fMRI in adolescence prospectively "
     "predicts violence outcomes in emerging adulthood.",
+    "concept-kind": "hypothesis",
+    "status": "under-investigation",
+    "falsifiable": True,
+}
+
+
+# A separate question, so the off-topic control paper is connected to something real
+# without being misfiled under the hypothesis above.
+CONTROL_CONCEPT = {
+    "id": "concept-cerebellar-timing",
+    "statement": "The cerebellum supports millisecond-scale motor timing.",
     "concept-kind": "hypothesis",
     "status": "under-investigation",
     "falsifiable": True,
@@ -84,33 +97,29 @@ def main() -> None:
     (ROKB / "publications").mkdir(parents=True, exist_ok=True)
     (ROKB / "findings").mkdir(parents=True, exist_ok=True)
     (ROKB / "concepts").mkdir(parents=True, exist_ok=True)
-    index_nodes = []
 
-    # the research question, written down first
-    write_node(
-        f"concepts/{CONCEPT['id']}.md",
-        {
-            "id": CONCEPT["id"], "type": "concept", "name": "EmoFilm → violence outcome",
-            "created": NOW, "modified": NOW, "statement": CONCEPT["statement"],
-            "concept-kind": CONCEPT["concept-kind"], "status": CONCEPT["status"],
-            "falsifiable": CONCEPT["falsifiable"], "edges": [],
-        },
-        CONCEPT["statement"],
-    )
-    index_nodes.append({"id": CONCEPT["id"], "type": "concept",
-                        "path": f"concepts/{CONCEPT['id']}.md"})
+    # the research questions, written down first
+    for concept, name in ((CONCEPT, "EmoFilm → violence outcome"), (CONTROL_CONCEPT, "Cerebellar motor timing")):
+        write_node(
+            f"concepts/{concept['id']}.md",
+            {
+                "id": concept["id"], "type": "concept", "name": name,
+                "created": NOW, "modified": NOW, "statement": concept["statement"],
+                "concept-kind": concept["concept-kind"], "status": concept["status"],
+                "falsifiable": concept["falsifiable"], "edges": [],
+            },
+            concept["statement"],
+        )
 
     for pub in PUBS:
         write_node(
             f"publications/{pub['id']}.md",
             {
                 "id": pub["id"], "type": "reference", "name": pub["name"],
-                "created": NOW, "modified": NOW, "ref-kind": "paper", "edges": [{"type": "addresses-concept", "target": CONCEPT["id"]}] if pub is PUBS[0] else [],
+                "created": NOW, "modified": NOW, "ref-kind": "paper", "edges": [{"type": "addresses-concept", "target": pub.get("concept", CONCEPT["id"])}],
             },
             pub["description"],
         )
-        index_nodes.append({"id": pub["id"], "type": "reference",
-                            "path": f"publications/{pub['id']}.md"})
 
     retriever = Bm25Retriever()
     retriever.index(PUBS)
@@ -131,15 +140,14 @@ def main() -> None:
     )
     write_node("findings/finding-h1-prior-lit.md",
                {**finding, "name": "H1 prior-literature finding", "created": NOW, "modified": NOW})
-    index_nodes.append({"id": "finding-h1-prior-lit", "type": "finding",
-                        "path": "findings/finding-h1-prior-lit.md"})
 
+    # `sync` compiles edges and hashes into the index that `query` and `doctor` read.
     (ROKB / "_glimmer-index.json").write_text(json.dumps(
-        {"schema": "glimmer/v0.7.0", "dataset-name": "retrieval-adapter-demo",
-         "nodes": index_nodes}, indent=2))
+        {"schema": "glimmer/v0.9.1", "dataset-name": "retrieval-adapter-demo", "nodes": []}))
+    result = sync_rokb(ROKB, check=False)
 
-    print(f"\nwrote {len(index_nodes)} nodes to {ROKB}")
-    print("validate with: python ../../glimmer/tools/validate.py rokb/")
+    print(f"\nwrote {result['node-count'] if 'node-count' in result else 'all'} nodes to {ROKB}")
+    print("validate with: glimmer doctor rokb/ --strict")
 
 
 if __name__ == "__main__":

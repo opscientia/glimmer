@@ -74,7 +74,13 @@ python workflow.py       # run the Nipype workflow (needs Nipype + FSL)
 python emit_graph.py     # emit Glimmer sidecars under rokb/
 ```
 
-If you just want to verify an emitted graph is clean (no FSL needed):
+To try the validator right after cloning, use the one graph that is committed:
+
+```bash
+glimmer validate examples/retrieval-adapter/rokb/
+```
+
+Once you have emitted the `ds000114-nipype` graph, check it the same way (no FSL needed):
 
 ```bash
 glimmer validate examples/ds000114-nipype/rokb/

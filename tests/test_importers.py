@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import tempfile
+import unittest
 
 from glimmer.tools.doctor import run_doctor
 from glimmer.tools.importers import (
@@ -69,36 +71,44 @@ def _mock_http(url: str, *, payload=None, timeout=20.0):
     raise AssertionError(f"Unexpected URL in mock: {url}")
 
 
-def test_canonical_openneuro_and_dandi_import_passes_strict_doctor(tmp_path: Path):
-    rokb = tmp_path / "research-program"
-    init_rokb(rokb, dataset_name="Open Neural Commons Test")
+class ImporterTests(unittest.TestCase):
+    def test_canonical_openneuro_and_dandi_import_passes_strict_doctor(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tmp_path = Path(tmp.name)
+        rokb = tmp_path / "research-program"
+        init_rokb(rokb, dataset_name="Open Neural Commons Test")
 
-    rec_on = fetch_openneuro_dataset("ds003020", http_get_json=_mock_http)
-    assert rec_on["node_id"] == "dataset-openneuro-ds003020"
-    assert rec_on["commit_sha"] == "eabe82f1478de096d6a7670363b9088cc9584199"
-    assert rec_on["n_subjects"] == 2
-    assert "sub-00123" not in rec_on["name"]  # PII scrubbed
+        rec_on = fetch_openneuro_dataset("ds003020", http_get_json=_mock_http)
+        self.assertEqual(rec_on["node_id"], "dataset-openneuro-ds003020")
+        self.assertEqual(rec_on["commit_sha"], "eabe82f1478de096d6a7670363b9088cc9584199")
+        self.assertEqual(rec_on["n_subjects"], 2)
+        self.assertNotIn("sub-00123", rec_on["name"])  # PII scrubbed
 
-    rec_da = fetch_dandi_dandiset("DANDI:000128", http_get_json=_mock_http)
-    assert rec_da["node_id"] == "dataset-dandi-000128"
-    assert rec_da["standard"] == "standard-nwb"
-    assert "instrument-intracortical-spiking" in rec_da["instruments"]
-    assert "sub-99999" not in rec_da["description"]
+        rec_da = fetch_dandi_dandiset("DANDI:000128", http_get_json=_mock_http)
+        self.assertEqual(rec_da["node_id"], "dataset-dandi-000128")
+        self.assertEqual(rec_da["standard"], "standard-nwb")
+        self.assertIn("instrument-intracortical-spiking", rec_da["instruments"])
+        self.assertNotIn("sub-99999", rec_da["description"])
 
-    records, failures = fetch_batch(["ds003020"], ["000128"], http_get_json=_mock_http)
-    assert not failures
-    assert len(records) == 2
+        records, failures = fetch_batch(["ds003020"], ["000128"], http_get_json=_mock_http)
+        self.assertFalse(failures)
+        self.assertEqual(len(records), 2)
 
-    res = import_records_into_rokb(rokb, records, custody_tier="open-public", sync=True)
-    assert res["imported-count"] == 2
-    assert not res["sync-errors"]
-    assert not res["sync-warnings"]
+        res = import_records_into_rokb(rokb, records, custody_tier="open-public", sync=True)
+        self.assertEqual(res["imported-count"], 2)
+        self.assertFalse(res["sync-errors"])
+        self.assertFalse(res["sync-warnings"])
 
-    # Re-import is idempotent (no duplicate edges or nodes)
-    res2 = import_records_into_rokb(rokb, records, custody_tier="open-public", sync=True)
-    assert res2["imported-count"] == 2
-    assert not res2["sync-errors"]
+        # Re-import is idempotent (no duplicate edges or nodes)
+        res2 = import_records_into_rokb(rokb, records, custody_tier="open-public", sync=True)
+        self.assertEqual(res2["imported-count"], 2)
+        self.assertFalse(res2["sync-errors"])
 
-    doc = run_doctor(rokb, strict=True, project_root=tmp_path)
-    assert doc["passed"], doc["violations"]
-    assert doc["invariants-passed"] == doc["invariants-total"]
+        doc = run_doctor(rokb, strict=True, project_root=tmp_path)
+        self.assertTrue(doc["passed"], doc["violations"])
+        self.assertEqual(doc["invariants-passed"], doc["invariants-total"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,103 @@
+{
+  "schema": "glimmer/v0.9.1",
+  "dataset-name": "retrieval-adapter-demo",
+  "generated-at": "2026-12-21T22:19:02Z",
+  "node-count": 6,
+  "nodes": [
+    {
+      "id": "concept-cerebellar-timing",
+      "type": "concept",
+      "path": "concepts/concept-cerebellar-timing.md",
+      "name": "Cerebellar motor timing",
+      "status": "under-investigation",
+      "subtype": "hypothesis",
+      "modified": "2026-06-02T00:00:00Z",
+      "provenance-hash": "sha256:1f4361c735d7e36b69398afd73e803f10a2cacef5957fe0025fa957cbbe28df1",
+      "summary": "The cerebellum supports millisecond-scale motor timing.",
+      "edges": []
+    },
+    {
+      "id": "concept-emofilm-violence-outcome",
+      "type": "concept",
+      "path": "concepts/concept-emofilm-violence-outcome.md",
+      "name": "EmoFilm → violence outcome",
+      "status": "under-investigation",
+      "subtype": "hypothesis",
+      "modified": "2026-06-02T00:00:00Z",
+      "provenance-hash": "sha256:669b87893b48acde822e9c01347a0da9e570745a3e6d3872fb1aafde515f9f81",
+      "summary": "Naturalistic emotional-film fMRI in adolescence prospectively predicts violence outcomes in emerging adulthood.",
+      "edges": []
+    },
+    {
+      "id": "finding-h1-prior-lit",
+      "type": "finding",
+      "path": "findings/finding-h1-prior-lit.md",
+      "name": "H1 prior-literature finding",
+      "modified": "2026-06-02T00:00:00Z",
+      "provenance-hash": "sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "summary": "Prior literature supports an amygdala-emotional-film → violence-outcome link as a testable hypothesis.",
+      "edges": [
+        {
+          "type": "based-on",
+          "target": "publication-jones-2019"
+        },
+        {
+          "type": "based-on",
+          "target": "publication-smith-2021"
+        },
+        {
+          "type": "addresses-concept",
+          "target": "concept-emofilm-violence-outcome"
+        }
+      ]
+    },
+    {
+      "id": "publication-jones-2019",
+      "type": "reference",
+      "path": "publications/publication-jones-2019.md",
+      "name": "Prefrontal-amygdala connectivity and emotion regulation",
+      "subtype": "paper",
+      "modified": "2026-06-02T00:00:00Z",
+      "provenance-hash": "sha256:e285b8be266a9e448e2ea2deed0899f6acfeb90b065dc3d2e27573c54db8d19e",
+      "summary": "Resting-state and task connectivity between prefrontal cortex and amygdala as a modulator of emotional response.",
+      "edges": [
+        {
+          "type": "addresses-concept",
+          "target": "concept-emofilm-violence-outcome"
+        }
+      ]
+    },
+    {
+      "id": "publication-lee-2020",
+      "type": "reference",
+      "path": "publications/publication-lee-2020.md",
+      "name": "Cerebellar contributions to motor timing",
+      "subtype": "paper",
+      "modified": "2026-06-02T00:00:00Z",
+      "provenance-hash": "sha256:7d88780bd28e4b191beeb42a6a4cc143a1534344fb0472d8dd606088c71dd1b2",
+      "summary": "Unrelated control: cerebellar role in millisecond motor timing tasks, no emotion or aggression content.",
+      "edges": [
+        {
+          "type": "addresses-concept",
+          "target": "concept-cerebellar-timing"
+        }
+      ]
+    },
+    {
+      "id": "publication-smith-2021",
+      "type": "reference",
+      "path": "publications/publication-smith-2021.md",
+      "name": "Amygdala reactivity to emotional film predicts later aggression",
+      "subtype": "paper",
+      "modified": "2026-06-02T00:00:00Z",
+      "provenance-hash": "sha256:b00f1a45b4c178d21078789b8732bf516c3ac92f2c4985a27343380a34909db4",
+      "summary": "Longitudinal fMRI study linking adolescent amygdala BOLD response during naturalistic emotional film to violence outcomes in emerging adulthood.",
+      "edges": [
+        {
+          "type": "addresses-concept",
+          "target": "concept-emofilm-violence-outcome"
+        }
+      ]
+    }
+  ]
+}
