@@ -1,0 +1,16 @@
+name: Something broke or was confusing
+description: Bugs, unclear docs, or a place you got stuck
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: "What happened?"
+      description: "Include the command and its output. Remove private data and participant identifiers."
+    validations: {required: true}
+  - type: textarea
+    attributes:
+      label: "What did you expect?"
+  - type: input
+    attributes:
+      label: "Version and system"
+      placeholder: "glimmer-rokb version, Python version, operating system"

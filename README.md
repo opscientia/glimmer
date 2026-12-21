@@ -56,6 +56,12 @@ python -m unittest discover -s tests -v
 
 ---
 
+## Contributing
+
+Questions, bug reports, related tools and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
 ## Key capabilities
 
 - **Live query & BM25 retrieval CLI (`glimmer summary`, `query`, `neighbors`, `search`)**: Metadata-only by default (`--no-body`) so high-degree hubs never overflow LLM context windows, paired with a zero-dependency Okapi `Bm25Retriever` (`glimmer/tools/retrieval.py`). Works over live Markdown RO-KBs and compiled `graph.json` workspace editions (`--graph`).
