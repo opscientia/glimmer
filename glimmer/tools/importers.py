@@ -175,6 +175,24 @@ def _repos(text: str) -> list[str]:
     return list(dict.fromkeys(urls))
 
 
+_CC_LICENSE_RE = re.compile(r"CC[ -]BY(?:-NC)?(?:-SA|-ND)?[ -][1-4]\.0", re.I)
+_SPDX_ALIASES = {"cc0": "CC0-1.0", "cc0-1.0": "CC0-1.0", "cc0 1.0": "CC0-1.0", "pddl": "PDDL-1.0", "pddl-1.0": "PDDL-1.0"}
+
+
+def _license_fields(stated: list[str]) -> dict[str, Any]:
+    """Map stated licenses to SPDX identifiers. Missing or unfamiliar text is reported, never guessed."""
+    texts = [t for t in (re.sub(r"^spdx:", "", str(x).strip(), flags=re.I) for x in stated if x) if t]
+    if not texts:
+        return {"license": None, "license_status": "missing"}
+    ids = [_SPDX_ALIASES.get(t.lower()) or (re.sub(r"\s+", "-", t.upper()) if _CC_LICENSE_RE.fullmatch(t) else None) for t in texts]
+    if not all(ids):
+        return {"license": ", ".join(texts), "license_status": "unrecognized"}
+    fields = {"license": ", ".join(ids), "license_status": "recognized"}
+    if len(ids) == 1:
+        fields["license_url"] = f"https://spdx.org/licenses/{ids[0]}.html"
+    return fields
+
+
 def _openneuro_links(desc: dict, own_doi: str) -> dict[str, Any]:
     """Links the authors listed. OpenNeuro does not say how each one relates to the data."""
     refs = desc.get("ReferencesAndLinks") or []
@@ -244,7 +262,6 @@ def fetch_openneuro_dataset(
     data_processed = bool(summ.get("dataProcessed")) if summ.get("dataProcessed") is not None else None
     authors = [str(a) for a in (desc.get("Authors") or []) if a]
     doi = str(desc.get("DatasetDOI") or f"doi:10.18112/openneuro.{ds_id}.v{snap.get('tag', '1.0.0')}").strip()
-    license_s = str(desc.get("License") or "CC0").strip()
     hexsha = str(snap.get("hexsha") or "").strip()
     tag = str(snap.get("tag") or "latest").strip()
     n_subjects = len(subjects) if isinstance(subjects, list) else (int(subjects) if subjects else 0)
@@ -266,7 +283,6 @@ def fetch_openneuro_dataset(
         "relative_path": ds_id,
         "commit_sha": hexsha if re.fullmatch(r"[0-9a-fA-F]{40}", hexsha) else None,
         "doi": doi,
-        "license": license_s,
         "version": tag,
         "created_remote": snap.get("created"),
         "n_subjects": n_subjects,
@@ -279,6 +295,7 @@ def fetch_openneuro_dataset(
         "species": ["Homo sapiens"],
         "tasks": tasks[:20],
         "authors": authors[:12],
+        **_license_fields([desc.get("License")]),
         **_openneuro_links(desc, doi),
     }
 
@@ -367,7 +384,6 @@ def fetch_dandi_dandiset(
     name = _sanitize_text(detail.get("name") or f"DANDI:{clean}", max_len=240)
     raw_desc = _sanitize_text(detail.get("description") or "", max_len=500)
     lics = detail.get("license") or []
-    license_s = ", ".join(str(x).replace("spdx:", "") for x in lics) if isinstance(lics, list) and lics else "CC-BY-4.0"
     doi = str(detail.get("doi") or f"https://dandiarchive.org/dandiset/{clean}/{ver}").strip()
     n_subjects = int(asum.get("numberOfSubjects") or 0)
     n_files = int(asum.get("numberOfFiles") or chosen.get("asset_count") or 0)
@@ -394,7 +410,6 @@ def fetch_dandi_dandiset(
         "relative_path": f"dandisets/{clean}",
         "commit_sha": None,
         "doi": doi,
-        "license": license_s,
         "version": ver,
         "created_remote": detail.get("dateCreated") or chosen.get("created"),
         "n_subjects": n_subjects,
@@ -405,6 +420,7 @@ def fetch_dandi_dandiset(
         "species": species or ["unspecified"],
         "tasks": techniques[:12],
         "authors": authors[:12],
+        **_license_fields(lics if isinstance(lics, list) else [lics]),
         **_dandi_links(detail.get("relatedResource"), doi),
     }
 
@@ -516,7 +532,7 @@ def import_records_into_rokb(
                 "archive_id": rec["archive_id"],
                 "version": rec["version"],
                 "doi": rec["doi"],
-                "license": rec["license"],
+                **{k: rec[k] for k in ("license", "license_status", "license_url") if k in rec},
                 "custody_tier": custody_tier,
                 "n_subjects": int(rec.get("n_subjects") or 0),
                 "n_sessions": int(rec.get("n_sessions") or 0),
@@ -550,7 +566,7 @@ def import_records_into_rokb(
             f"{rec['description']}\n\n"
             f"- **Canonical Archive:** `{rec['source']}` (`{rec['archive_id']}`, v`{rec['version']}`)\n"
             f"- **DOI / Provenance:** `{rec['doi']}`\n"
-            f"- **License:** `{rec['license']}` | **Custody Tier:** `{custody_tier}`\n"
+            f"- **License:** {rec['license'] or 'not stated by the archive'} | **Custody Tier:** `{custody_tier}`\n"
             f"- **DataLad Clone URL:** `{rec['datalad_url']}`\n"
             f"- **Scale:** `{int(rec.get('n_subjects') or 0)}` subjects · `{int(rec.get('n_files') or 0)}` files · `{size_gb} GB` (zero-download annex pointer)\n"
             f"- **Species:** {', '.join(rec.get('species') or ['unspecified'])}\n"

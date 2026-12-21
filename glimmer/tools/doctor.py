@@ -329,6 +329,19 @@ def main_terms(argv: Optional[list[str]] = None) -> int:
     return 0
 
 
+def _run_coverage(sidecars: dict[str, tuple[Path, dict, str]]) -> dict[str, Any]:
+    """List derivatives that no executed run-record names as an output (advice, not an invariant)."""
+    derivatives = {nid for nid, (_, fm, _) in sidecars.items() if fm.get("type") == "derivative"}
+    covered = {
+        pin.get("node")
+        for _, fm, _ in sidecars.values()
+        if fm.get("type") == "run-record" and str(fm.get("status") or "").lower() in ("executed", "verified")
+        for pin in (fm.get("outputs") if isinstance(fm.get("outputs"), list) else [])
+        if isinstance(pin, dict)
+    }
+    return {"derivatives": len(derivatives), "without-run-record": sorted(derivatives - covered)}
+
+
 def _audit_adversarial_reviews(
     sidecars: dict[str, tuple[Path, dict, str]],
     *,
@@ -749,6 +762,7 @@ def run_doctor(
         "pinned-outputs": len(pinned_outputs),
         "terminology": term_report["summary"],
         "reviews": review_report["summary"],
+        "run-coverage": _run_coverage(sidecars),
         "violations": violations,
         "advisories": advisories,
     }
@@ -824,6 +838,13 @@ def main(argv: Optional[list[str]] = None) -> int:
             f"{res['sha256-verified']} SHA-256 pins verified | "
             f"{res['invariants-passed']}/{res['invariants-total']} invariants passed"
         )
+        coverage = res.get("run-coverage") or {}
+        if missing := coverage.get("without-run-record"):
+            print(f"{len(missing)} of {coverage['derivatives']} results have no run-record, so `glimmer rerun` cannot check them:")
+            for nid in missing[:10]:
+                print(f"  - {nid}")
+            if len(missing) > 10:
+                print(f"  ... and {len(missing) - 10} more (see --json)")
         if res["violations"]:
             print(f"FAILED with {len(res['violations'])} violation(s):")
             for v in res["violations"]:

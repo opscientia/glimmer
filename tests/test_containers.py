@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 from glimmer.tools import run as runner
 from glimmer.tools.containers import registered_image
-from glimmer.tools.importers import _dandi_links, _openneuro_links
+from glimmer.tools.doctor import _run_coverage
+from glimmer.tools.importers import _dandi_links, _license_fields, _openneuro_links
 from glimmer.tools.run import _duct_summary, capture_command_run, run_node
 from glimmer.tools.sync import init_rokb
 
@@ -84,6 +85,28 @@ class ArchiveLinks(unittest.TestCase):
         empty = {"related_publications": [], "related_code": []}
         self.assertEqual(_openneuro_links({}, ""), empty)
         self.assertEqual(_dandi_links(None, ""), empty)
+
+
+class Licenses(unittest.TestCase):
+    def test_known_licenses_become_spdx(self):
+        for stated, spdx in (("CC0", "CC0-1.0"), ("CC BY 4.0", "CC-BY-4.0"), ("spdx:CC-BY-NC-4.0", "CC-BY-NC-4.0"), ("PDDL", "PDDL-1.0")):
+            with self.subTest(stated):
+                self.assertEqual(_license_fields([stated]), {
+                    "license": spdx, "license_status": "recognized", "license_url": f"https://spdx.org/licenses/{spdx}.html"})
+
+    def test_unfamiliar_or_missing_text_is_never_guessed(self):
+        for stated in ("CC BY", "CC0 except the stimuli", "ask the authors"):
+            self.assertEqual(_license_fields([stated]), {"license": stated, "license_status": "unrecognized"})
+        for stated in ([], [None], [""], ["  "]):
+            self.assertEqual(_license_fields(stated), {"license": None, "license_status": "missing"})
+
+
+class RunCoverage(unittest.TestCase):
+    def test_lists_only_results_without_an_executed_run(self):
+        run = lambda status, node: (Path(), {"type": "run-record", "status": status, "outputs": [{"node": node}]}, "")
+        nodes = {d: (Path(), {"type": "derivative"}, "") for d in ("a", "b", "c")}
+        report = _run_coverage({**nodes, "r1": run("executed", "a"), "r2": run("planned", "b")})
+        self.assertEqual(report, {"derivatives": 3, "without-run-record": ["b", "c"]})
 
 
 # Writes two equal outputs the way git-annex stores them: links to one content-named object.
