@@ -1,0 +1,11 @@
+(version 1)
+; Sandbox for model-written analysis code.
+(allow default)
+(deny network*)
+(deny file-write*)
+(allow file-write* (subpath (param "WS")) (literal "/dev/null") (literal "/dev/dtracehelper") (literal "/dev/tty"))
+(deny file-read*
+  (subpath (string-append (param "HOME_DIR") "/.config")) (subpath (string-append (param "HOME_DIR") "/.ssh"))
+  (subpath (string-append (param "HOME_DIR") "/.aws")) (subpath (string-append (param "HOME_DIR") "/.claude"))
+  (subpath (string-append (param "HOME_DIR") "/Library/Keychains"))
+  (subpath (param "ANSWERS")) (subpath (param "RESULTS")))
