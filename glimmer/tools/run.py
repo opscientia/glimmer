@@ -13,12 +13,14 @@ supported formats, migration requirements and untested integration boundaries.
 """
 
 import sys, os, json, hashlib, argparse, shutil, subprocess, xml.dom.minidom
-import io, math, re, shlex
+import io, math, re, shlex, tempfile
 from datetime import datetime, timezone
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
 import yaml
+
+from glimmer.tools.containers import registered_image
 
 RUNNER_VERSION = "glimmer-run 0.9.0-datalad"
 SUCCESS = {"executed", "verified", "normalized-match", "reproduced-within-tolerance", "structurally-valid", "checks-passed"}
@@ -429,7 +431,9 @@ def execute(run_fm, run_root, *, no_container):
         return 1, "not executed", "registered container name and full SHA-256 required; use --no-container explicitly for host execution"
     if not shutil.which("datalad"):
         return 1, "not executed", "DataLad unavailable; no host fallback"
-    listing = subprocess.run(["datalad", "-f", "json", "containers-list", "-d", str(run_root)],
+    # `<subdataset>/<name>` addresses an image registered in a subdataset, e.g. ReproNim/containers
+    recursive = ["--recursive"] if "/" in name else []
+    listing = subprocess.run(["datalad", "-f", "json", "containers-list", "-d", str(run_root), *recursive],
                              cwd=run_root, capture_output=True, text=True)
     if listing.returncode:
         return 1, "not executed", "container registration unavailable (install datalad-container); no host fallback"
@@ -848,6 +852,14 @@ def _snapshot_output_tree(workdir: Path, rokb: Path) -> dict[Path, tuple[int, in
     return snap
 
 
+def _duct_summary(info_path: Path) -> dict:
+    """Keep only measurements from a con/duct log; hostname, user and paths are dropped."""
+    info = json.loads(info_path.read_text())
+    summary = info.get("execution_summary") or {}
+    kept = {k.replace("_", "-"): summary[k] for k in ("wall_clock_time", "peak_rss", "average_rss", "peak_pcpu", "average_pcpu", "num_samples") if summary.get(k) is not None}
+    return {"collector": "con/duct", "collector-version": info.get("duct_version"), "log-schema": info.get("schema_version"), **kept}
+
+
 def capture_command_run(
     rokb: Path | None,
     *,
@@ -863,6 +875,7 @@ def capture_command_run(
     manifest_path: str | None = None,
     backend: str = "auto",
     container_name: str | None = None,
+    duct: bool = False,
 ) -> dict:
     """Execute `<command_argv>`, hash script + inputs + outputs, and emit/update
     canonical `derivative` and `run-record` sidecars without manual YAML authoring.
@@ -912,6 +925,11 @@ def capture_command_run(
     else:
         use_datalad = False
     repo_head_before = _git_head_sha(workdir) if is_datalad_ds else None
+    container_image = registered_image(workdir, container_name) if container_name else None
+    if duct and use_datalad:
+        raise ValueError("--duct measures native runs only; add --backend native")
+    if duct and not shutil.which("duct"):
+        raise RuntimeError("`duct` is not on PATH. Install it with `pip install con-duct`.")
 
     # Index all current sidecars on disk
     by_id: dict[str, tuple[Path, dict, str]] = {}
@@ -935,6 +953,11 @@ def capture_command_run(
         raise KeyError(f"Experiment `{experiment_id}` not found in {rokb_dir}.{hint}")
 
     exp_path, exp_fm, exp_body = by_id[experiment_id]
+    if parse_annex_key(exp_path):
+        raise RuntimeError(
+            f"`{exp_path}` is a locked git-annex file, so Glimmer cannot update the graph. Nothing was run. "
+            "Keep text in Git: `datalad run-procedure cfg_text2git`, then `git annex unannex <graph dir>` and `datalad save`."
+        )
     now_iso = _utc_now_iso()
 
     # Detect workflow script in command_argv
@@ -1112,6 +1135,8 @@ def capture_command_run(
     }
 
     datalad_run_commit: str | None = None
+    container_digest: str | None = None
+    resource_usage: dict | None = None
     if use_datalad:
         exp_short_msg = _slug(experiment_id.replace("experiment-", "").replace("exp-", ""))
         dl_msg = run_name or f"glimmer: {exp_short_msg}"
@@ -1140,10 +1165,19 @@ def capture_command_run(
             raise RuntimeError(f"DataLad execution failed with exit code {proc.returncode}: {shlex.join(exec_argv)}")
         datalad_run_commit = _git_head_sha(workdir)
         prov_engine = "datalad-containers-run" if container_name else "datalad-run"
+        if container_image:
+            if not container_image.is_file():
+                raise RuntimeError(f"container image `{container_name}` has no local content to hash; no run-record written")
+            container_digest = sha256_file(container_image)
     else:
         resolved_via = "glimmer run capture wrapper (host subprocess)"
         prov_engine = "glimmer-native"
-        proc = subprocess.run(command_argv, cwd=workdir, capture_output=True, text=True)
+        with tempfile.TemporaryDirectory() as logs:
+            prefix = f"{logs}/duct_"
+            wrapper = ["duct", "--fail-time", "0", "-p", prefix] if duct else []
+            proc = subprocess.run(wrapper + list(command_argv), cwd=workdir, capture_output=True, text=True)
+            if duct and proc.returncode == 0:
+                resource_usage = _duct_summary(Path(prefix + "info.json"))
         if proc.stdout:
             sys.stdout.write(proc.stdout)
         if proc.stderr:
@@ -1270,11 +1304,11 @@ def capture_command_run(
         "tier": "execute",
         "runner-version": RUNNER_VERSION,
         "environment": {
-            "container-digest": None,
+            "container-digest": container_digest,
             "resolved-via": resolved_via,
             "provenance-engine": prov_engine,
             "datalad-run-commit": datalad_run_commit,
-            "pinned": bool(use_datalad),
+            "pinned": container_digest is not None,
             "standards-bypassed": False,
         },
         "outputs-checked": outputs_checked,
@@ -1313,6 +1347,7 @@ def capture_command_run(
         "runner-version": RUNNER_VERSION,
         "exit-code": 0,
         "outputs-checked": outputs_checked,
+        **({"resource-usage": resource_usage} if resource_usage else {}),
     })
 
     rr_fm["modified"] = now_iso
@@ -1328,6 +1363,12 @@ def capture_command_run(
     rr_fm["provenance-engine"] = prov_engine
     if datalad_run_commit:
         rr_fm["datalad-run-commit"] = datalad_run_commit
+    # Describe only this run: drop an earlier attempt's image if this one had none
+    for key, value in (("container-image", container_name), ("container-digest", container_digest)):
+        if value:
+            rr_fm[key] = value
+        else:
+            rr_fm.pop(key, None)
     rr_fm["status"] = "executed"
     rr_fm["inputs"] = input_pins
     rr_fm["outputs"] = output_pins
@@ -1398,7 +1439,8 @@ def _main_capture(raw_argv: list[str]) -> int:
     ap.add_argument("--name", dest="run_name", default=None, help="human-readable run title")
     ap.add_argument("--provenance-mode", choices=["deterministic", "stochastic", "agent-inferred"], default="deterministic")
     ap.add_argument("--backend", choices=["auto", "native", "datalad"], default="auto", help="execution backend: auto (datalad when available in a .datalad repo), native, or datalad (fail closed)")
-    ap.add_argument("--container-name", default=None, help="registered DataLad container name (invokes `datalad containers-run`)")
+    ap.add_argument("--container-name", default=None, help="registered DataLad container, or <subdataset>/<name> (invokes `datalad containers-run`)")
+    ap.add_argument("--duct", action="store_true", help="record time and memory with con/duct (native runs only)")
     ap.add_argument("--run-root", default=None, help="explicit project working directory")
     ap.add_argument("--manifest", default=None, help="optional provenance manifest JSON output path")
     ap.add_argument("--json", action="store_true", dest="as_json", help="emit JSON receipt")
@@ -1419,8 +1461,9 @@ def _main_capture(raw_argv: list[str]) -> int:
             manifest_path=args.manifest,
             backend=args.backend,
             container_name=args.container_name,
+            duct=args.duct,
         )
-    except (ValueError, KeyError, FileNotFoundError, RuntimeError) as exc:
+    except (ValueError, LookupError, FileNotFoundError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
