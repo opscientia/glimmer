@@ -4,6 +4,8 @@
 
 **Glimmer does not make a project STAMPED-compliant.** It records and checks some of the evidence. The rest depends on how you set up the project, usually with DataLad and containers.
 
+Run `glimmer stamped <rokb>` to see which evidence your own project has and what to do next. Add `--json` for other tools. The Glimmer agent skill uses the same command. The table below describes Glimmer itself.
+
 - **Checked**: Glimmer tests this and reports a failure.
 - **Recorded**: Glimmer stores it, but does not test that it is complete.
 - **Up to you**: possible in a Glimmer project, but Glimmer does not check it.

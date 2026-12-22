@@ -88,6 +88,11 @@ def cmd_worker(extra_argv):
     _forward_module(worker_main, extra_argv)
 
 
+def cmd_stamped(extra_argv):
+    from glimmer.tools.stamped import main as stamped_main
+    _forward_module(stamped_main, extra_argv)
+
+
 def cmd_lint(extra_argv):
     from glimmer.tools.lint import main_lint
     _forward_module(main_lint, extra_argv)
@@ -219,6 +224,9 @@ def main(argv=None):
         if cmd == "worker":
             cmd_worker(raw_argv[1:])
             return
+        if cmd == "stamped":
+            cmd_stamped(raw_argv[1:])
+            return
         if cmd == "lint":
             cmd_lint(raw_argv[1:])
             return
@@ -259,6 +267,7 @@ def main(argv=None):
     sub.add_parser("sync", help="refresh body hashes, compile relational edges, rebuild _glimmer-index.json, and validate")
     sub.add_parser("status", help="check hash, index, validation, and draft/artifact drift")
     sub.add_parser("doctor", help="run the 9-invariant epistemic, terminology, review-gate, and cryptographic graph integrity audit (plus --env DataLad check)")
+    sub.add_parser("stamped", help="look for evidence of the 20 STAMPED reproducibility principles and suggest next steps")
     sub.add_parser("terms", help="list canonical literature-grounded terms, units, and deprecated aliases defined in an RO-KB")
     sub.add_parser("import", help="import canonical datasets (OpenNeuro/DANDI) or literature citation graphs (OpenAlex/DOI)")
     sub.add_parser("init", help="bootstrap a fresh Glimmer RO-KB (with optional --ci workflow and pre-commit gate)")

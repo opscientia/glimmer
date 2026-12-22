@@ -86,6 +86,18 @@ glimmer doctor <rokb> --strict
 
 See [Sync & Drift Guide](references/sync-and-drift.md) for CI checks, migration, and recovery.
 
+### Make a project reproducible by others (STAMPED)
+
+Use this when asked to make a project STAMPED, reproducible, or ready to share.
+
+1. Run `glimmer stamped <rokb>`. It looks for evidence of 20 requirements and suggests next steps.
+2. Fix `must` items first. Usually: put the project in DataLad (`datalad create -c text2git --force`), then record each result with `glimmer run --experiment`.
+3. For neuroimaging tools, prefer a ready-made ReproNim container: `datalad install -d . -s https://github.com/ReproNim/containers code/containers`, then `glimmer run ... --container-name code/containers/<name>`.
+4. Run `glimmer rerun` on each run-record, then `glimmer stamped` again.
+5. Ask the user about every item marked `?`. Never choose a license, or decide that data may be shared, for them.
+
+Report what was found and what is missing. Never call a project "STAMPED-compliant": the command finds evidence, and people judge compliance.
+
 ## 5. Handoff to `$glimmer-workspace`
 
 Keep separation of concerns clean:
