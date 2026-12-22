@@ -49,7 +49,9 @@ class Stamped(unittest.TestCase):
             self.assertEqual(status[code], "partial", code)
         for code in ("T.5", "P.1", "P.2", "P.3", "S.2", "D.1"):
             self.assertEqual(status[code], "missing", code)
-        self.assertEqual(status["T.3"], "partial")
+        self.assertEqual((status["T.2"], status["T.3"]), ("missing", "missing"))  # nothing committed yet
+        subprocess.run(["git", "-C", str(self.root), "add", "."], check=True)
+        self.assertEqual(self.status()["T.3"], "partial")
 
     def test_fake_evidence_earns_nothing(self):
         (self.rokb / "run-records").mkdir(exist_ok=True)
@@ -61,7 +63,7 @@ class Stamped(unittest.TestCase):
         (self.root / ".datalad" / "config").write_text('[datalad "containers.fake"]\n\timage = nope.sif\n')
         (self.root / "LICENSE-notes.txt").write_text("\n")
         status = self.status()
-        for code in ("S.1", "S.2", "T.1", "T.5", "P.1", "P.2", "P.3"):
+        for code in ("S.1", "S.2", "T.1", "T.2", "T.5", "A.2", "P.1", "P.2", "P.3"):
             self.assertEqual(status[code], "missing", code)
 
     def test_a_run_joins_its_own_study_and_forgets_the_last_attempt(self):

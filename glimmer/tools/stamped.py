@@ -16,6 +16,7 @@ from typing import Any, Optional
 from glimmer.tools.containers import registered_image
 from glimmer.tools.doctor import _run_coverage
 from glimmer.tools.importers import _license_fields
+from glimmer.tools.run import SUCCESS
 from glimmer.tools.sync import _project_root_for, _utc_now_iso, _write_md_sidecar, sync_rokb
 from glimmer.tools.validate import iter_sidecar_paths, read_sidecar
 
@@ -107,12 +108,16 @@ def _members(nodes: dict[str, tuple[Path, dict, str]], program: str) -> dict[str
     while more := {p for p in programs - family if _targets(nodes[p][1], "part-of") & family}:
         family |= more
     listed = set().union(*(_targets(nodes[p][1], "includes-dataset", "includes-experiment") for p in family))
-    return {n: v for n, v in nodes.items() if n in family | listed or _targets(v[1], "in-program") & family}
+    members = {n for n, v in nodes.items() if n in family | listed or _targets(v[1], "in-program") & family}
+    # Runs and results also belong to a study through their experiment.
+    return {n: v for n, v in nodes.items()
+            if n in members or v[1].get("experiment") in members or _targets(v[1], "supports-experiment") & members}
 
 
 def check_stamped(rokb: Path, project_root: Optional[Path] = None, program: Optional[str] = None) -> dict[str, Any]:
     rokb = Path(rokb).resolve()
     nodes = _load(rokb)
+    where = {n: fm.get("output-path") or fm.get("datalad-relative-path") for n, (_, fm, _) in nodes.items()}
     root = Path(project_root).resolve() if project_root else _project_root_for(rokb)
     stored: dict[str, Any] = {}
     if program:
@@ -133,7 +138,7 @@ def check_stamped(rokb: Path, project_root: Optional[Path] = None, program: Opti
         found[code] = (status, f"{good} of {total} {what}" if total else f"no {what.split(' ')[0]} to check")
 
     # Several checks stop at "partial": declared files can be tested, undeclared ones cannot.
-    paths = [str(p.get("path") or p.get("output-path") or "") for p in ins + outs] + [str(r["workflow-script"]) for r in runs if r.get("workflow-script")]
+    paths = [str(p.get("path") or p.get("output-path") or where.get(p.get("node")) or "") for p in ins + outs] + [str(r["workflow-script"]) for r in runs if r.get("workflow-script")]
     inside = [p for p in paths if p and not PurePosixPath(p).is_absolute() and ".." not in PurePosixPath(p).parts]
     share("S.1", len(inside), len(paths), "declared files are inside the project; undeclared files cannot be seen", best="partial")
 
@@ -147,11 +152,12 @@ def check_stamped(rokb: Path, project_root: Optional[Path] = None, program: Opti
     share("D.3", len(known), len(datasets), "datasets have an SPDX license")
 
     share("T.1", sum(map(_is_pinned, ins + outs)), len(ins + outs), "declared files have a valid hash", best="partial")
-    changes = _git(root, "status", "--porcelain")
-    if changes is None:
-        found["T.2"], found["T.3"] = ("missing", "not a Git repository"), ("missing", "not a Git repository")
+    # Ask about this graph, so that a repository further up the folder tree earns no credit.
+    changes = _git(root, "status", "--porcelain", "--", ".")
+    if changes is None or _git(rokb, "ls-files", "--error-unmatch", "_glimmer-index.json") is None:
+        found["T.2"] = found["T.3"] = ("missing", "this graph is not committed to Git")
     else:
-        datalad = (root / ".datalad").is_dir()
+        datalad = _git(root, "config", "--file", ".datalad/config", "datalad.dataset.id") is not None
         found["T.2"] = ("found" if datalad else "partial", "DataLad dataset" if datalad else "Git only; large data is not covered")
         n = len(changes.splitlines())
         # A clean tree shows nothing is pending, not that every past edit was explained.
@@ -165,7 +171,8 @@ def check_stamped(rokb: Path, project_root: Optional[Path] = None, program: Opti
 
     coverage = _run_coverage(nodes)
     share("A.1", coverage["derivatives"] - len(coverage["without-run-record"]), coverage["derivatives"], "results have a run-record; use `glimmer rerun` to test them", best="partial")
-    share("A.2", sum(bool(r.get("command")) for r in runs), len(runs), "runs store their command")
+    worked = [r for r in runs if r.get("command") and isinstance(r.get("replay-verdict"), dict) and r["replay-verdict"].get("verdict") in SUCCESS]
+    share("A.2", len(worked), len(runs), "runs store a command that worked when last recorded")
     share("D.1", sum(bool(d.get("data-remote")) for d in datasets), len(datasets), "datasets say where to download them; downloads were not tested", best="partial")
 
     items = []

@@ -9,6 +9,7 @@ image. Works with https://github.com/ReproNim/containers installed as a subdatas
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import subprocess
 
@@ -21,7 +22,7 @@ def registered_image(root: Path, name: str) -> Path:
     root = Path(root).absolute()
     prefix, _, short = name.rpartition("/")
     dataset = root / prefix
-    if not dataset.resolve().is_relative_to(root.resolve()):
+    if name.startswith("/") or not dataset.resolve().is_relative_to(root.resolve()):
         raise LookupError(f"container `{name}` is outside {root}")
     config = dataset / ".datalad" / "config"
     if not config.is_file():
@@ -34,7 +35,9 @@ def registered_image(root: Path, name: str) -> Path:
     if found.returncode or len(images) != 1:
         raise LookupError(f"container `{short}` is not registered exactly once in {config}")
     image = dataset / images[0]
-    # Compare the parent only: the image itself is normally a symlink into .git/annex.
-    if not image.parent.resolve().is_relative_to(dataset.resolve()):
+    # A git-annex link may point into a parent dataset's .git, so check only its folder.
+    annexed = image.is_symlink() and "annex/objects" in os.readlink(image).replace("\\", "/")
+    inside = image.parent if annexed else image
+    if not inside.resolve().is_relative_to(dataset.resolve()):
         raise LookupError(f"image for `{name}` points outside its dataset")
     return image

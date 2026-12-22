@@ -651,6 +651,11 @@ def _run_node(rokb, node_id, v, *, mode, offline, no_container, no_gate, graph, 
                 not_written.append(p)
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.symlink_to(target)
+            elif not p.is_symlink() and p.is_file() and (p.parent / target).is_file() \
+                    and sha256_file(p) == sha256_file((p.parent / target).resolve()):
+                # Same bytes written outside DataLad: put the link back so the dataset stays clean
+                p.unlink()
+                p.symlink_to(target)
     v.environment = {"container-digest": fm.get("container-digest"), "resolved-via": via,
                      "pinned": not no_container and v.exit_code == 0, "standards-bypassed": no_gate}
     if v.exit_code:
@@ -987,9 +992,11 @@ def capture_command_run(
         raise KeyError(f"Experiment `{experiment_id}` not found in {rokb_dir}.{hint}")
 
     exp_path, exp_fm, exp_body = by_id[experiment_id]
-    if parse_annex_key(exp_path):
+    locked = next((p for p in [rokb_dir / "_glimmer-index.json", *(v[0] for v in by_id.values())]
+                   if p.is_symlink() and "annex/objects" in os.readlink(p)), None)
+    if locked:
         raise RuntimeError(
-            f"`{exp_path}` is a locked git-annex file, so Glimmer cannot update the graph. Nothing was run. "
+            f"`{locked}` is a locked git-annex file, so Glimmer cannot update the graph. Nothing was run. "
             "Keep text in Git: `datalad run-procedure cfg_text2git`, then `git annex unannex <graph dir>` and `datalad save`."
         )
     now_iso = _utc_now_iso()
