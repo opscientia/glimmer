@@ -22,7 +22,3 @@ For the code, include the exact commit or an archived release identifier with yo
   year={2026}
 }
 ```
-
-The working manuscript that extends the architecture to **proactive provenance**
-(executable run-records + the node runner) is drafted at
-[`docs/paper-draft.md`](paper-draft.md).

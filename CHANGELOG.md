@@ -24,6 +24,7 @@ All notable changes to Glimmer (`glimmer-rokb`) are documented in this file.
 - `docs/stamped.md` maps Glimmer to the STAMPED principles, including the gaps (#33).
 
 ### Changed
+- **The repository now holds the spec, command line and small examples.** Paper drafts, review records and benchmark experiments moved out; earlier versions stay in the Git history.
 - **`glimmer worker` refuses jobs that pin a dataset.** It used to sign the job's data hash without checking any data. Jobs with no pinned data still run.
 
 ### Fixed
