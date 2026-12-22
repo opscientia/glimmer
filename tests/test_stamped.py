@@ -1,7 +1,5 @@
 """`glimmer stamped` must not credit evidence that is not there."""
 
-import contextlib
-import io
 from pathlib import Path
 import subprocess
 import sys
@@ -9,10 +7,9 @@ import tempfile
 import unittest
 
 from glimmer.tools.run import capture_command_run
-from glimmer.tools.query import main as query_main
-from glimmer.tools.stamped import PRINCIPLES, check_stamped, main
+from glimmer.tools.stamped import PRINCIPLES, check_stamped
 from glimmer.tools.sync import init_rokb
-from glimmer.tools.validate import load_schema, read_sidecar, validate
+from glimmer.tools.validate import read_sidecar
 
 HUMAN = {"M.1", "M.2", "M.3", "M.4", "E.1", "D.2"}
 
@@ -94,33 +91,6 @@ class Stamped(unittest.TestCase):
         path = folder / f"{name}.md"
         path.write_text(f"---\nid: {name}\ntype: {kind}\nname: {name}\ncreated: '2026-01-01'\n{extra}edges: {edges}\n---\n\n# {name}\n")
         return path
-
-    def run_cli(self, *args):
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            main([str(self.rokb), "--project-root", str(self.root), *args])
-        return out.getvalue()
-
-    def test_written_fields_can_be_queried_and_judgments_survive_a_refresh(self):
-        path = self.rokb / "index.md"  # a new graph starts with one program node
-        program = read_sidecar(path)[0]["id"]
-        self.run_cli("--write", "--judge", "S.2=met", "--by", "persona-lead", "--note", "checked")
-        self.run_cli("--write")
-        saved = read_sidecar(path)[0]["stamped"]
-        self.assertEqual(saved["S2"]["status"], "missing")
-        self.assertEqual((saved["S2"]["judgment"], saved["S2"]["judged-by"]), ("met", "persona-lead"))
-        self.assertNotIn("S2", saved["must-open"])
-        self.assertIn("P2", saved["must-open"])
-        self.assertEqual(sum(isinstance(v, dict) for v in saved.values()), 20)
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            query_main(["query", str(self.rokb), "--type", "program", "--field", "stamped.S2.status=missing", "--format", "ids"])
-        self.assertIn(program, out.getvalue())
-        path.write_text(path.read_text().replace("judged-by: persona-lead", "judged-by: ''"))
-        self.assertTrue(any("judged-by" in e for e in validate(self.rokb, load_schema())[0]))
-
-    def test_judgment_needs_a_name_and_a_known_code(self):
-        for args in (["--write", "--judge", "S.2=met"], ["--write", "--by", "x", "--judge", "Z.9=met"], ["--by", "x", "--judge", "S.2=met"]):
-            with self.subTest(args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-                self.run_cli(*args)
 
     def test_studies_in_one_graph_are_checked_separately(self):
         self.node("program", "program-a", "program-kind: study\n")

@@ -317,17 +317,6 @@ Canonical edges:
 Required fields:
 - `program-kind` — one of `study`, `cohort`, `subproject`, `initiative`, `consortium`
 
-Optional field `stamped` — evidence for each [STAMPED](../../docs/stamped.md) reproducibility requirement, written by `glimmer stamped --write`. `status` is what the tool found. `judgment` is a person's decision, needs `judged-by`, and is kept when the check is refreshed.
-
-```yaml
-stamped:
-  principles-version: 0.3.0
-  checked-at: '2026-12-21T18:00:00Z'
-  must-open: [S2, T3, D1]
-  P2: {status: found, evidence: 4 of 4 runs name their container and its hash}
-  M3: {status: review, evidence: needs a person to judge, judgment: met, judged-by: persona-lead, judged-on: '2026-12-21'}
-```
-
 Worked example — the **CLAD** subproject is part of the **ADS** study (separate graphs), and a node it inherits from the parent points back to the ADS-canonical id:
 
 ```yaml

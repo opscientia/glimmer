@@ -6,20 +6,11 @@
 
 Run `glimmer stamped <rokb>` to see which evidence your own project has and what to do next. Add `--json` for other tools.
 
-### Save the result on a study
+Use `--program <id>` to check one study in a graph that holds several.
 
-```bash
-glimmer stamped research-program --program program-ads --write
-glimmer stamped research-program --program program-ads --write \
-  --judge M.3=met --by persona-lead --note "CC0 data, MIT code"
+The report is worked out fresh each time and is not saved, so it cannot go out of date. Each requirement is `found`, `partial`, `missing`, `none` (nothing to check) or `review` (a person must judge). Many checks stop at `partial`, because Glimmer can test the files a run declares but cannot see the ones it does not.
 
-# Which studies still lack a pinned environment?
-glimmer query research-program --type program --field stamped.P2.status=missing
-```
-
-Each requirement becomes its own field on the `program` node, from `stamped.S1` to `stamped.D3`. `status` is `found`, `partial`, `missing`, `none` (nothing to check) or `review` (a person must judge). Many checks stop at `partial`, because Glimmer can test the files a run declares but cannot see the ones it does not. What the tool found (`status`) is kept apart from what a person decided (`judgment`). `must-open` lists the required items that are still unsettled. If a graph holds several studies, only nodes linked to the chosen one are checked.
-
- The Glimmer agent skill uses the same command. The table below describes Glimmer itself.
+The table below describes Glimmer itself.
 
 - **Checked**: Glimmer tests this and reports a failure.
 - **Recorded**: Glimmer stores it, but does not test that it is complete.
