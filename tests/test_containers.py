@@ -81,6 +81,10 @@ class ArchiveLinks(unittest.TestCase):
             {"doi": "10.1101/2024.11.06.622308", "relation": "Cites"}])
         self.assertEqual(links["related_code"], [{"url": "https://github.com/lab/map", "relation": "IsSupplementTo"}])
 
+    def test_page_suffixes_are_not_part_of_a_doi(self):
+        for url in ("10.3389/fninf.2020.00001/full", "10.3389/fninf.2020.00001?download=true", "10.3389/fninf.2020.00001.pdf"):
+            self.assertEqual(_dandi_links([{"url": "https://x.org/" + url}], "")["related_publications"][0]["doi"], "10.3389/fninf.2020.00001")
+
     def test_missing_fields_give_empty_lists(self):
         empty = {"related_publications": [], "related_code": []}
         self.assertEqual(_openneuro_links({}, ""), empty)

@@ -17,7 +17,7 @@ glimmer stamped research-program --program program-ads --write \
 glimmer query research-program --type program --field stamped.P2.status=missing
 ```
 
-Each requirement becomes its own field on the `program` node, from `stamped.S1` to `stamped.D3`. What the tool found (`status`) is kept apart from what a person decided (`judgment`). `must-open` lists the required items that are still unsettled. If a graph holds several studies, only nodes linked to the chosen one are checked.
+Each requirement becomes its own field on the `program` node, from `stamped.S1` to `stamped.D3`. `status` is `found`, `partial`, `missing`, `none` (nothing to check) or `review` (a person must judge). Many checks stop at `partial`, because Glimmer can test the files a run declares but cannot see the ones it does not. What the tool found (`status`) is kept apart from what a person decided (`judgment`). `must-open` lists the required items that are still unsettled. If a graph holds several studies, only nodes linked to the chosen one are checked.
 
  The Glimmer agent skill uses the same command. The table below describes Glimmer itself.
 

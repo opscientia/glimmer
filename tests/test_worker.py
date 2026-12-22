@@ -20,7 +20,6 @@ from glimmer.tools.worker import (
     ed25519_verify,
     enroll_worker,
     execute_job_isolated,
-    hash_directory,
     load_or_create_identity,
     run_worker_cycle,
     sign_worker_receipt,
@@ -29,13 +28,7 @@ from glimmer.tools.worker import (
 )
 
 
-def _no_data_input() -> dict:
-    """Input fields the hub sends when a job pins no dataset."""
-    return {
-        "project": "p",
-        "input_dataset_id": "none",
-        "input_dataset_hash": hashlib.sha256(b"p:none").hexdigest(),
-    }
+NO_DATA = {"project": "p", "input_dataset_id": "none", "input_dataset_hash": hashlib.sha256(b"p:none").hexdigest()}
 
 
 class TestWorkerCryptoAndIsolation(unittest.TestCase):
@@ -109,45 +102,16 @@ class TestWorkerCryptoAndIsolation(unittest.TestCase):
             self.assertIn("--read-only", d_cmd)
             self.assertIn("--cap-drop=ALL", d_cmd)
             self.assertIn("--security-opt=no-new-privileges", d_cmd)
-            self.assertFalse(any(":/data" in part for part in d_cmd))
-            for rt in ("docker", "apptainer"):
-                cmd = build_isolated_container_command(
-                    rt, work_dir=wd, pinned_image=DEFAULT_PINNED_IMAGE, dataset_dir=wd
-                )
-                self.assertIn(f"{wd.resolve()}:/data:ro", cmd)
 
             a_cmd = build_isolated_container_command("apptainer", work_dir=wd, pinned_image="/opt/containers/neuro.sif")
             self.assertIn("--containall", a_cmd)
             self.assertIn("--network=none", a_cmd)
 
-    def test_input_hash_is_computed_locally_and_fails_closed(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            data_dir = Path(tmp) / "cohort"
-            data_dir.mkdir()
-            (data_dir / "a.csv").write_text("x\n1\n", encoding="utf-8")
-            good = hash_directory(data_dir)
-            ident = {"datasets": {"cohort-v1": str(data_dir)}}
-
-            def job(ds_id: str, sha: str) -> dict:
-                return {"operation": {"project": "p", "input_dataset_id": ds_id, "input_dataset_hash": sha}}
-
-            self.assertEqual(verify_job_input(job("cohort-v1", good), ident), (good, data_dir))
-            with self.assertRaisesRegex(ValueError, "mismatch"):
-                verify_job_input(job("cohort-v1", "5" * 64), ident)
-            with self.assertRaisesRegex(ValueError, "not registered"):
-                verify_job_input(job("other", good), ident)
-
-            # Changed bytes and un-fetched annex links are both refused.
-            (data_dir / "a.csv").write_text("x\n2\n", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "mismatch"):
-                verify_job_input(job("cohort-v1", good), ident)
-            (data_dir / "b.nii.gz").symlink_to("../.git/annex/objects/missing")
-            with self.assertRaises(FileNotFoundError):
-                hash_directory(data_dir)
-
-            # The hub's explicit "no pinned data" placeholder is accepted, with nothing mounted.
-            sha = _no_data_input()["input_dataset_hash"]
-            self.assertEqual(verify_job_input(job("none", sha), {}), (sha, None))
+    def test_jobs_that_pin_data_are_refused(self) -> None:
+        self.assertEqual(verify_job_input({"operation": NO_DATA}), NO_DATA["input_dataset_hash"])
+        for change in ({"input_dataset_hash": "5" * 64}, {"input_dataset_id": "cohort"}, {"input_dataset_id": ""}):
+            with self.subTest(change), self.assertRaisesRegex(ValueError, "Refusing"):
+                verify_job_input({"operation": {**NO_DATA, **change}})
 
     def test_custody_firewall_and_pii_blocking_plus_end_to_end_http_cycle(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -181,7 +145,7 @@ class TestWorkerCryptoAndIsolation(unittest.TestCase):
                 "operation": {
                     "custody_tier": "open-public",
                     "code_sha256": hashlib.sha256(leaky_script.encode()).hexdigest(),
-                    **_no_data_input(),
+                    **NO_DATA,
                 },
             }
             with self.assertRaises(RuntimeError):
@@ -195,10 +159,6 @@ class TestWorkerCryptoAndIsolation(unittest.TestCase):
                 "(out / 'metrics.json').write_text(json.dumps({'r2': 0.825, 'n_subjects': 163}))\n"
             )
             code_sha = hashlib.sha256(clean_script.encode()).hexdigest()
-            data_dir = Path(tmp) / "cohort"
-            data_dir.mkdir()
-            (data_dir / "features.csv").write_text("id,x\n1,2\n", encoding="utf-8")
-            in_sha = hash_directory(data_dir)
             op_id = "sha256:" + "6" * 64
 
             hub_state: dict[str, object] = {"enrolled": None, "completed": None}
@@ -228,8 +188,7 @@ class TestWorkerCryptoAndIsolation(unittest.TestCase):
                                 "operation": {
                                     "custody_tier": "open-public",
                                     "code_sha256": code_sha,
-                                    "input_dataset_id": "cohort-v1",
-                                    "input_dataset_hash": in_sha,
+                                    **NO_DATA,
                                     "max_walltime_s": 30,
                                 },
                             },
@@ -262,7 +221,6 @@ class TestWorkerCryptoAndIsolation(unittest.TestCase):
                     hub_url=f"http://127.0.0.1:{port}",
                     provider_id="volunteer-node-7",
                     waap_address="0x1111222233334444555566667777888899990000",
-                    datasets={"cohort-v1": str(data_dir)},
                 )
                 self.assertTrue(enr["ok"])
                 cyc = run_worker_cycle(id_p, allow_test_sandbox_subprocess=True)
@@ -270,7 +228,6 @@ class TestWorkerCryptoAndIsolation(unittest.TestCase):
                 self.assertEqual(cyc["aex_points_awarded"], 25)
                 comp = hub_state["completed"]
                 assert isinstance(comp, dict)
-                self.assertEqual(comp["attested_input_dataset_hash"], in_sha)
                 self.assertTrue(
                     verify_worker_receipt(
                         str(comp["worker_signature"]),

@@ -22,7 +22,7 @@ import yaml
 
 from glimmer.tools.containers import registered_image
 
-RUNNER_VERSION = "glimmer-run 0.9.0-datalad"
+RUNNER_VERSION = "glimmer-run 0.9.1"
 SUCCESS = {"executed", "verified", "normalized-match", "reproduced-within-tolerance", "structurally-valid", "checks-passed"}
 _ANNEX_KEY_RE = re.compile(r"((SHA256|MD5)(E?)-s([0-9]+)--([0-9a-fA-F]+)[^\s/]*)")
 
@@ -628,8 +628,10 @@ def _run_node(rokb, node_id, v, *, mode, offline, no_container, no_gate, graph, 
         v.verdict = "inputs-unavailable" if any(not p.get("available") for p in v.inputs) else "gate-failed"
         v.notes = "input availability, content pin or declared standard failed"
         return v
-    input_paths = {Path(i["path"]).resolve() for i in v.inputs}
-    if input_paths.intersection(p.resolve() for p in paths):
+    # Compare names, since git-annex stores equal inputs and outputs as one object
+    input_paths = {_locate(Path(run_root) / p["path"]) if p.get("path") else Path(i["path"])
+                   for p, i in zip(fm["inputs"], v.inputs)}
+    if input_paths.intersection(paths):
         raise ValueError("outputs must not overwrite pinned inputs")
     before = {p: p.stat() if p.exists() else None for p in paths}
     # Supply resolved explicit inputs to DataLad, including pins whose path is on the node.
@@ -956,6 +958,11 @@ def capture_command_run(
         use_datalad = False
     repo_head_before = _git_head_sha(workdir) if is_datalad_ds else None
     container_image = registered_image(workdir, container_name) if container_name else None
+    if container_image and container_image.is_dir():
+        raise ValueError(
+            f"container `{container_name}` is stored as a folder, which Glimmer cannot hash yet. Nothing was run. "
+            "Register a single-file image (.sif or .simg) instead."
+        )
     if duct and use_datalad:
         raise ValueError("--duct measures native runs only; add --backend native")
     if duct and not shutil.which("duct"):
@@ -964,15 +971,12 @@ def capture_command_run(
     # Index all current sidecars on disk
     by_id: dict[str, tuple[Path, dict, str]] = {}
     by_rel_path: dict[str, str] = {}
-    program_id: str | None = None
     for p in iter_sidecar_paths(rokb_dir):
         fm, body = read_sidecar(p)
         nid = fm.get("id")
         if not nid:
             continue
         by_id[nid] = (p, fm, body)
-        if fm.get("type") == "program" and program_id is None:
-            program_id = nid
         for pkey in ("output-path", "datalad-relative-path"):
             if isinstance(fm.get(pkey), str) and fm[pkey].strip():
                 by_rel_path[Path(fm[pkey].strip()).as_posix()] = nid
@@ -989,6 +993,17 @@ def capture_command_run(
             "Keep text in Git: `datalad run-procedure cfg_text2git`, then `git annex unannex <graph dir>` and `datalad save`."
         )
     now_iso = _utc_now_iso()
+
+    # New nodes join the experiment's own study, never just the first one in the graph.
+    programs = {n for n, v in by_id.items() if v[1].get("type") == "program"}
+    member_of = {e.get("target") for e in exp_fm.get("edges") or [] if isinstance(e, dict) and e.get("type") == "in-program"} & programs
+    member_of |= {p for p in programs for e in by_id[p][1].get("edges") or []
+                  if isinstance(e, dict) and e.get("type") == "includes-experiment" and e.get("target") == experiment_id}
+    if not member_of and len(programs) == 1:
+        member_of = programs
+    if not member_of and programs:
+        print(f"warning: `{experiment_id}` is not linked to a program, so this run will not be either", file=sys.stderr)
+    program_edges = [{"type": "in-program", "target": p} for p in sorted(member_of)]
 
     # Detect workflow script in command_argv
     script_path: Path | None = None
@@ -1034,7 +1049,7 @@ def capture_command_run(
             "modified": now_iso,
             "tool": tool_name,
             "version": py_ver if "python" in tool_name.lower() else "1.0",
-            "edges": [{"type": "in-program", "target": program_id}] if program_id else [],
+            "edges": [dict(e) for e in program_edges],
         }
         if script_sha_hex:
             m_fm["workflow-definition-sha"] = script_sha_hex
@@ -1085,7 +1100,7 @@ def capture_command_run(
                     "modified": now_iso,
                     "datalad-relative-path": rel,
                     "edges": (
-                        ([{"type": "in-program", "target": program_id}] if program_id else [])
+                        [dict(e) for e in program_edges]
                         + [{"type": "produced-by", "target": resolved_method_id}]
                     ),
                     "provenance-hash": compute_body_hash(d_body),
@@ -1193,7 +1208,9 @@ def capture_command_run(
             sys.stderr.write(proc.stderr)
         if proc.returncode != 0:
             raise RuntimeError(f"DataLad execution failed with exit code {proc.returncode}: {shlex.join(exec_argv)}")
-        datalad_run_commit = _git_head_sha(workdir)
+        head_after = _git_head_sha(workdir)
+        # DataLad makes no commit when nothing changed; an unchanged HEAD is someone else's commit.
+        datalad_run_commit = head_after if head_after != repo_head_before else None
         prov_engine = "datalad-containers-run" if container_name else "datalad-run"
         if container_image:
             if not container_image.is_file():
@@ -1299,7 +1316,7 @@ def capture_command_run(
                 "output-hash": raw_h,
                 "produced-by": resolved_method_id,
                 "experiment": experiment_id,
-                "edges": [{"type": "in-program", "target": program_id}] if program_id else [],
+                "edges": [dict(e) for e in program_edges],
                 "provenance-hash": compute_body_hash(d_body),
             }
             _write_md_sidecar(d_path, d_fm, d_body)
@@ -1358,7 +1375,7 @@ def capture_command_run(
             "type": "run-record",
             "name": run_name or f"Run {artifact_short} for {experiment_id}",
             "created": now_iso,
-            "edges": [{"type": "in-program", "target": program_id}] if program_id else [],
+            "edges": [dict(e) for e in program_edges],
         }
         rr_body = (
             f"\n# {rr_fm['name']}\n\n"
@@ -1385,16 +1402,12 @@ def capture_command_run(
     rr_fm["method"] = resolved_method_id
     rr_fm["experiment"] = experiment_id
     rr_fm["command"] = cmd_str
-    if script_rel:
-        rr_fm["workflow-script"] = script_rel
-    if script_sha_hex:
-        rr_fm["workflow-definition-sha"] = script_sha_hex
     rr_fm["provenance-mode"] = provenance_mode
     rr_fm["provenance-engine"] = prov_engine
-    if datalad_run_commit:
-        rr_fm["datalad-run-commit"] = datalad_run_commit
-    # Describe only this run: drop an earlier attempt's image if this one had none
-    for key, value in (("container-image", container_name), ("container-digest", container_digest)):
+    # Describe only this run: drop anything an earlier attempt had and this one does not
+    for key, value in (("workflow-script", script_rel), ("workflow-definition-sha", script_sha_hex),
+                       ("datalad-run-commit", datalad_run_commit),
+                       ("container-image", container_name), ("container-digest", container_digest)):
         if value:
             rr_fm[key] = value
         else:

@@ -66,7 +66,7 @@ Not supported yet: running directly from the Singularity Hub or Docker URL, choo
 
 ## Containers for other fields
 
-ReproNim's collection is for neuroscience, but Glimmer does not depend on it. Any image registered with `datalad containers-add` works the same way:
+ReproNim's collection is for neuroscience, but Glimmer does not depend on it. Any single-file image (`.sif` or `.simg`) registered with `datalad containers-add` should work the same way. We have not yet run one from another field end to end. Images stored as folders, such as those added from `dhub://`, are refused for now.
 
 | Field | Source of ready-made images |
 |---|---|

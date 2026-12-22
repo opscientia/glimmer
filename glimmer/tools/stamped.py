@@ -9,11 +9,13 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path, PurePosixPath
+import re
 import subprocess
 from typing import Any, Optional
 
 from glimmer.tools.containers import registered_image
 from glimmer.tools.doctor import _run_coverage
+from glimmer.tools.importers import _license_fields
 from glimmer.tools.sync import _project_root_for, _utc_now_iso, _write_md_sidecar, sync_rokb
 from glimmer.tools.validate import iter_sidecar_paths, read_sidecar
 
@@ -43,11 +45,34 @@ PRINCIPLES = (
 )
 
 
-def _is_registered(root: Path, name: Any) -> bool:
+_SHA256_RE = re.compile(r"(sha256:)?[0-9a-f]{64}", re.I)
+
+
+def _is_sha256(value: Any) -> bool:
+    return isinstance(value, str) and bool(_SHA256_RE.fullmatch(value))
+
+
+def _is_pinned(pin: dict) -> bool:
+    return (_is_sha256(pin.get("sha256")) or _is_sha256(pin.get("expected-hash"))
+            or bool(re.fullmatch(r"[0-9a-f]{40}", str(pin.get("datalad-commit-sha") or "")))
+            or bool(re.fullmatch(r"(SHA256|MD5)E?-s\d+--[0-9a-f]{32,64}\S*", str(pin.get("datalad-annex-key") or ""))))
+
+
+def _is_tracked(root: Path, name: Any) -> bool:
+    """The container's image and its registration are both committed in its dataset."""
     try:
-        return bool(registered_image(root, str(name)))
+        image = registered_image(root, str(name))
     except LookupError:
         return False
+    dataset = root / str(name).rpartition("/")[0]
+    files = [".datalad/config", str(image.relative_to(dataset))]
+    return (_git(dataset, "ls-files", "--error-unmatch", "--", *files) is not None
+            and _git(dataset, "diff", "--quiet", "HEAD", "--", *files) is not None)
+
+
+def _license_text(dataset: dict) -> str:
+    metrics = dataset.get("metrics")
+    return str((metrics.get("license") if isinstance(metrics, dict) else None) or dataset.get("license") or "").strip()
 
 
 def _git(root: Path, *args: str) -> Optional[str]:
@@ -97,30 +122,31 @@ def check_stamped(rokb: Path, project_root: Optional[Path] = None, program: Opti
         stored = saved if isinstance(saved, dict) else {}
         nodes = _members(nodes, program)
     of_type = lambda kind: [fm for _, fm, _ in nodes.values() if fm.get("type") == kind]
-    runs = [r for r in of_type("run-record") if str(r.get("status") or "").lower() == "executed"]
+    runs = [r for r in of_type("run-record") if str(r.get("status") or "").lower() in ("executed", "failed")]
     datasets = of_type("dataset")
     pins = lambda key: [p for r in runs for p in (r.get(key) if isinstance(r.get(key), list) else []) if isinstance(p, dict)]
     ins, outs = pins("inputs"), pins("outputs")
     found: dict[str, tuple[str, str]] = {}
 
     def share(code: str, good: int, total: int, what: str, best: str = "found") -> None:
-        status = "missing" if not good else best if good == total else "partial"
+        status = "none" if not total else "missing" if not good else best if good == total else "partial"
         found[code] = (status, f"{good} of {total} {what}" if total else f"no {what.split(' ')[0]} to check")
 
-    paths = [str(p.get("path") or p.get("output-path") or "") for p in ins + outs]
+    # Several checks stop at "partial": declared files can be tested, undeclared ones cannot.
+    paths = [str(p.get("path") or p.get("output-path") or "") for p in ins + outs] + [str(r["workflow-script"]) for r in runs if r.get("workflow-script")]
     inside = [p for p in paths if p and not PurePosixPath(p).is_absolute() and ".." not in PurePosixPath(p).parts]
-    share("S.1", len(inside), len(paths), "files used by runs are inside the project")
+    share("S.1", len(inside), len(paths), "declared files are inside the project; undeclared files cannot be seen", best="partial")
 
-    licensed = [d for d in datasets if (d.get("metrics") or {}).get("license")]
-    known = [d for d in licensed if d["metrics"].get("license_status") == "recognized"]
-    has_file = any(p.is_file() for pattern in ("LICENSE*", "LICENCE*", "COPYING*") for p in root.glob(pattern)) or (root / "LICENSES").is_dir()
-    complete = has_file and len(licensed) == len(datasets)
-    found["S.2"] = ("found" if complete else "partial" if has_file or licensed else "missing",
+    licensed = [d for d in datasets if _license_text(d)]
+    known = [d for d in licensed if _license_fields(re.split(r",\s*", _license_text(d)))["license_status"] == "recognized"]
+    names = {f"{stem}{ext}" for stem in ("license", "licence", "copying") for ext in ("", ".md", ".txt", ".rst")}
+    has_file = (any(p.is_file() and p.name.lower() in names and p.read_bytes().strip() for p in root.iterdir())
+                or any((root / "LICENSES").glob("*.txt")))
+    found["S.2"] = ("partial" if has_file or licensed else "missing",
                     f"{'LICENSE file' if has_file else 'no LICENSE file'}; {len(licensed)} of {len(datasets)} datasets state a license")
     share("D.3", len(known), len(datasets), "datasets have an SPDX license")
 
-    hashed = [p for p in ins if p.get("sha256") or p.get("datalad-annex-key") or p.get("datalad-commit-sha")] + [p for p in outs if p.get("expected-hash")]
-    share("T.1", len(hashed), len(ins + outs), "files used by runs have a hash")
+    share("T.1", sum(map(_is_pinned, ins + outs)), len(ins + outs), "declared files have a valid hash", best="partial")
     changes = _git(root, "status", "--porcelain")
     if changes is None:
         found["T.2"], found["T.3"] = ("missing", "not a Git repository"), ("missing", "not a Git repository")
@@ -131,14 +157,14 @@ def check_stamped(rokb: Path, project_root: Optional[Path] = None, program: Opti
         # A clean tree shows nothing is pending, not that every past edit was explained.
         found["T.3"] = ("partial", f"{n} uncommitted changes" if n else "all changes are committed; reasons for manual edits are not checked")
     share("T.4", sum(bool(r.get("provenance-engine")) for r in runs), len(runs), "runs were recorded by software")
-    contained = [r for r in runs if r.get("container-image") and r.get("container-digest")]
-    share("T.5", sum(bool(r.get("workflow-definition-sha")) for r in contained), len(runs), "runs pin both the script and the container")
-    share("P.1", len(contained), len(runs), "runs used a pinned container")
+    contained = [r for r in runs if r.get("container-image") and _is_sha256(r.get("container-digest"))]
+    share("T.5", sum(_is_sha256(r.get("workflow-definition-sha")) for r in contained), len(runs), "runs pin both the script and the container")
+    share("P.1", len(contained), len(runs), "runs used a pinned container; what it reads from the computer is not checked", best="partial")
     share("P.2", len(contained), len(runs), "runs name their container and its hash")
-    share("P.3", sum(_is_registered(root, r["container-image"]) for r in contained), len(runs), "runs use a container registered in the project")
+    share("P.3", sum(_is_tracked(root, r["container-image"]) for r in contained), len(runs), "runs use a container whose image is committed; its recipe is not checked", best="partial")
 
     coverage = _run_coverage(nodes)
-    share("A.1", coverage["derivatives"] - len(coverage["without-run-record"]), coverage["derivatives"], "results have a run-record")
+    share("A.1", coverage["derivatives"] - len(coverage["without-run-record"]), coverage["derivatives"], "results have a run-record; use `glimmer rerun` to test them", best="partial")
     share("A.2", sum(bool(r.get("command")) for r in runs), len(runs), "runs store their command")
     share("D.1", sum(bool(d.get("data-remote")) for d in datasets), len(datasets), "datasets say where to download them; downloads were not tested", best="partial")
 
@@ -148,7 +174,7 @@ def check_stamped(rokb: Path, project_root: Optional[Path] = None, program: Opti
         items.append({"code": code, "level": level, "principle": text, "status": status, "evidence": evidence,
                       **({} if status == "found" else {"next": action}),
                       **{k: v for k, v in (stored.get(code.replace(".", "")) or {}).items() if k.startswith("judg")}})
-    counts = {s: sum(i["status"] == s for i in items) for s in ("found", "partial", "missing", "review")}
+    counts = {s: sum(i["status"] == s for i in items) for s in ("found", "partial", "missing", "none", "review")}
     return {"principles-version": PRINCIPLES_VERSION, "project-root": str(root), "program": program,
             "nodes-checked": len(nodes), "counts": counts, "must-open": _must_open(items), "items": items}
 
@@ -223,8 +249,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(json.dumps(report, indent=2, ensure_ascii=False))
         return 0
     c = report["counts"]
-    print(f"STAMPED {report['principles-version']} evidence: {c['found']} found | {c['partial']} partial | {c['missing']} missing | {c['review']} need a person")
-    mark = {"found": "✓", "partial": "~", "missing": "✗", "review": "?"}
+    print(f"STAMPED {report['principles-version']} evidence: {c['found']} found | {c['partial']} partial | {c['missing']} missing | {c['none']} nothing to check | {c['review']} need a person")
+    mark = {"found": "✓", "partial": "~", "missing": "✗", "none": "-", "review": "?"}
     for i in report["items"]:
         print(f"  {mark[i['status']]} {i['code']} ({i['level']}) {i['principle']}: {i['evidence']}")
         if i.get("judgment"):

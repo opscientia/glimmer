@@ -455,8 +455,8 @@ def validate(rokb_path: Path, schema: dict, *, strict: bool = False):
             for code, entry in entries.items():
                 if not isinstance(entry, dict):
                     continue
-                if entry.get("status") not in ("found", "partial", "missing", "review"):
-                    errors.append(f"{path}: `stamped.{code}.status` must be found, partial, missing or review")
+                if entry.get("status") not in ("found", "partial", "missing", "none", "review"):
+                    errors.append(f"{path}: `stamped.{code}.status` must be found, partial, missing, none or review")
                 if "judgment" in entry and entry["judgment"] not in ("met", "not-met", "not-applicable"):
                     errors.append(f"{path}: `stamped.{code}.judgment` must be met, not-met or not-applicable")
                 if "judgment" in entry and not entry.get("judged-by"):
