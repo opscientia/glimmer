@@ -5,7 +5,6 @@ type: software
 authors:
   - family-names: El Damaty
     given-names: Shady
-    email: se394@georgetown.edu
     affiliation: "Holonym Foundation / Hebbian Loop"
 repository-code: "https://github.com/opscientia/glimmer"
 url: "https://glimmer.science"

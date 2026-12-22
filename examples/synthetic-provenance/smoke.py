@@ -28,4 +28,8 @@ assert json.loads((root / 'summary-manifest.json').read_text())['summary']['repr
 call(['glimmer', 'run', str(rokb), 'run-synth-gate-fail', '--no-container', '--offline'], expected=(1,))
 assert not (root / 'out/mean_bad.json').exists()
 call(['glimmer', 'run', str(rokb), 'run-synth-mean', '--offline'], expected=(1,))
+call(['glimmer', 'sync', str(rokb)])
+doctor = subprocess.run(['glimmer', 'doctor', str(rokb), '--strict'], cwd=root, capture_output=True, text=True)
+problems = [line for line in doctor.stdout.splitlines() if '✗' in line]
+assert len(problems) == 2 and all('has no `produced-by` edge' in line for line in problems), doctor.stdout + doctor.stderr
 print('PASS: installed CLI, four positive cases, malformed-input rejection and no implicit host fallback.')

@@ -8,7 +8,7 @@ version = "0.9.1"
 description = "Research-object knowledge base: schema validation, live graph querying, retrieval, provenance sync, and executable verification"
 readme = "README.md"
 authors = [
-  {name = "Shady El Damaty", email = "se394@georgetown.edu"},
+  {name = "Shady El Damaty"},
 ]
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6.0"]

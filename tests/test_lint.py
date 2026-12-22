@@ -51,7 +51,7 @@ class TestWrittenArtifactLint(unittest.TestCase):
         })
         _write_node(root, "concepts", "concept-striatum", {
             "type": "concept", "name": "Direct striatocortical connectivity",
-            "deprecated-aliases": ["Georgetown ADS"],
+            "deprecated-aliases": ["Example Cohort"],
             "scope-guards": [{
                 "id": "sg-no-loops",
                 "pattern": r"\bloops?\b",
@@ -100,7 +100,7 @@ class TestWrittenArtifactLint(unittest.TestCase):
                 ],
                 "references": ["ref-tian-2020", "ref-dong-2025"],
             }, (
-                "In Georgetown ADS, limbic loops improved split-half stability². "
+                "In Example Cohort, limbic loops improved split-half stability². "
                 "HARDI reached 5.99% vs. 3.98% (dz=+2.05)¹."
             ))
             nodes, _ = _load_graph(root)

@@ -416,7 +416,7 @@ Attribution **as an edge**: who (or what) contributed to this node, and in what 
 ```yaml
 edges:
   - {type: contributed-by, target: "0000-0002-1825-0097", role: pi,       name: "Ashley VanMeter"}
-  - {type: contributed-by, target: "se394@georgetown.edu", role: analyzed, name: "Shady El Damaty"}
+  - {type: contributed-by, target: "researcher@example.org", role: analyzed, name: "Example Researcher"}
 ```
 
 Suggested roles: `pi`, `scanned`, `qc`, `coded`, `analyzed`, `drafted`, `funded`. The **who-did-what attribution layer** is derived by aggregating `contributed-by` edges across the whole graph (group by target). Because the target is out-of-graph, the validator does not require it to appear in the index.
