@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -347,6 +348,37 @@ class RunnerTests(unittest.TestCase):
         path=self.root/'image.nii.gz';path.write_bytes(b'not a nifti')
         pin={'node':'test','output-path':path.name,'tier':'normalized-content','expected-hash':runner.sha256_file(path)}
         self.assertFalse(runner.verify_byte_identical(pin,self.root)['passed'])
+
+
+class ProjectLockTests(unittest.TestCase):
+    def test_runs_in_one_project_do_not_overlap(self):
+        import threading
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            root, log = Path(tmp).resolve(), []
+
+            def work(name):
+                with runner._project_lock(root):
+                    log.append(name)
+                    time.sleep(0.05)
+                    log.append(name)
+
+            threads = [threading.Thread(target=work, args=(i,)) for i in range(4)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            self.assertEqual(log[::2], log[1::2])
+            self.assertIsNone(os.environ.get("GLIMMER_RUN_LOCK"))  # assertNotIn would print the whole environment
+
+    def test_a_run_started_by_another_run_does_not_wait_for_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            code = f"from pathlib import Path; from glimmer.tools.run import _project_lock\nwith _project_lock(Path({str(root)!r})): print('ok')"
+            with runner._project_lock(root):
+                out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20,
+                                     env={**os.environ, "PYTHONPATH": str(Path(runner.__file__).parents[2])})
+            self.assertEqual(out.stdout.strip(), "ok", out.stderr)
 
 
 if __name__=='__main__':

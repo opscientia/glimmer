@@ -15,12 +15,19 @@ supported formats, migration requirements and untested integration boundaries.
 import sys, os, json, hashlib, argparse, shutil, subprocess, xml.dom.minidom
 import io, math, re, shlex, tempfile
 from datetime import datetime, timezone
+from contextlib import contextmanager
 from dataclasses import dataclass, field, asdict
+from functools import wraps
 from pathlib import Path
 
 import yaml
 
 from glimmer.tools.containers import registered_image
+
+try:
+    import fcntl
+except ImportError:  # Windows has no flock
+    fcntl = None
 
 RUNNER_VERSION = "glimmer-run 0.9.1"
 SUCCESS = {"executed", "verified", "normalized-match", "reproduced-within-tolerance", "structurally-valid", "checks-passed"}
@@ -58,6 +65,11 @@ def parse_annex_key(path) -> dict | None:
         "size": int(size_s),
         "digest": digest.lower(),
     }
+
+
+def _git_parent_sha(repo: Path) -> str | None:
+    rc = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD^"], capture_output=True, text=True)
+    return rc.stdout.strip() if rc.returncode == 0 else None
 
 
 def _git_head_sha(repo_dir: Path) -> str | None:
@@ -573,6 +585,55 @@ def verify_structural(run_fm, graph, run_root=None):
     return result
 
 
+@contextmanager
+def _project_lock(root: Path):
+    """Let one run at a time use a project folder (the whole Git repository, if there is one).
+
+    Runs that overlap commit each other's outputs, and DataLad then loses run records.
+    The lock ends with the process. Agents that need to work in parallel need separate clones.
+    """
+    held = os.environ.get("GLIMMER_RUN_LOCK", "")
+    nested = held.endswith(f":{root}") and held != f"{os.getpid()}:{root}"
+    if fcntl is None or nested:  # nested: a run whose own command calls Glimmer must not wait for itself
+        yield
+        return
+    fd = os.open(root, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"glimmer: waiting for another run in {root}", file=sys.stderr, flush=True)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        inherited = os.environ.get("GLIMMER_RUN_LOCK")  # read only now: another thread may have just cleared it
+        os.environ["GLIMMER_RUN_LOCK"] = f"{os.getpid()}:{root}"
+        try:
+            yield
+        finally:
+            os.environ.pop("GLIMMER_RUN_LOCK", None)
+            if inherited:
+                os.environ["GLIMMER_RUN_LOCK"] = inherited
+    finally:
+        os.close(fd)
+
+
+def _one_run_at_a_time(root_arg):
+    """Hold the project lock for the whole call, from reading the graph to writing it."""
+    def wrap(fn):
+        @wraps(fn)
+        def locked(rokb, *args, **kwargs):
+            from glimmer.tools.sync import _project_root_for
+            graph = Path(rokb).resolve() if rokb else _autodetect_rokb(Path.cwd()).resolve()
+            root = Path(kwargs[root_arg]).resolve() if kwargs.get(root_arg) else _project_root_for(graph)
+            top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+            root = Path(top.stdout.strip()).resolve() if top.returncode == 0 else root
+            if not root.is_dir():
+                return fn(rokb, *args, **kwargs)
+            with _project_lock(root):
+                return fn(rokb, *args, **kwargs)
+        return locked
+    return wrap
+
+
 def project_root(rokb, explicit=None):
     if explicit is not None:
         return Path(explicit).resolve()
@@ -586,6 +647,7 @@ def _tier(fm, pin):
     return pin.get("tier", default[fm["provenance-mode"]])
 
 
+@_one_run_at_a_time("run_root")
 def run_node(rokb, node_id, *, mode="run", offline=False, no_container=False, no_gate=False, graph=None, run_root=None):
     """Execute a trusted local run-record; never treat missing checks as success."""
     v = RunVerdict(node=node_id, mode=mode)
@@ -897,6 +959,7 @@ def _duct_summary(info_path: Path) -> dict:
     return {"collector": "con/duct", "collector-version": info.get("duct_version"), "log-schema": info.get("schema_version"), **kept}
 
 
+@_one_run_at_a_time("explicit_run_root")
 def capture_command_run(
     rokb: Path | None,
     *,
@@ -1218,6 +1281,9 @@ def capture_command_run(
         head_after = _git_head_sha(workdir)
         # DataLad makes no commit when nothing changed; an unchanged HEAD is someone else's commit.
         datalad_run_commit = head_after if head_after != repo_head_before else None
+        if datalad_run_commit and repo_head_before and _git_parent_sha(workdir) != repo_head_before:
+            print("glimmer: something else committed during this run, so its DataLad commit is not recorded", file=sys.stderr)
+            datalad_run_commit = None
         prov_engine = "datalad-containers-run" if container_name else "datalad-run"
         if container_image:
             if not container_image.is_file():
