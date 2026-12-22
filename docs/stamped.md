@@ -4,7 +4,22 @@
 
 **Glimmer does not make a project STAMPED-compliant.** It records and checks some of the evidence. The rest depends on how you set up the project, usually with DataLad and containers.
 
-Run `glimmer stamped <rokb>` to see which evidence your own project has and what to do next. Add `--json` for other tools. The Glimmer agent skill uses the same command. The table below describes Glimmer itself.
+Run `glimmer stamped <rokb>` to see which evidence your own project has and what to do next. Add `--json` for other tools.
+
+### Save the result on a study
+
+```bash
+glimmer stamped research-program --program program-ads --write
+glimmer stamped research-program --program program-ads --write \
+  --judge M.3=met --by persona-lead --note "CC0 data, MIT code"
+
+# Which studies still lack a pinned environment?
+glimmer query research-program --type program --field stamped.P2.status=missing
+```
+
+Each requirement becomes its own field on the `program` node, from `stamped.S1` to `stamped.D3`. What the tool found (`status`) is kept apart from what a person decided (`judgment`). `must-open` lists the required items that are still unsettled. If a graph holds several studies, only nodes linked to the chosen one are checked.
+
+ The Glimmer agent skill uses the same command. The table below describes Glimmer itself.
 
 - **Checked**: Glimmer tests this and reports a failure.
 - **Recorded**: Glimmer stores it, but does not test that it is complete.

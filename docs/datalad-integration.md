@@ -64,6 +64,27 @@ The run-record stores the container name and the SHA-256 of the image file. `gli
 
 Not supported yet: running directly from the Singularity Hub or Docker URL, choosing between image versions, and recording the image's git-annex key.
 
+## Containers for other fields
+
+ReproNim's collection is for neuroscience, but Glimmer does not depend on it. Any image registered with `datalad containers-add` works the same way:
+
+| Field | Source of ready-made images |
+|---|---|
+| Neuroimaging, electrophysiology | [ReproNim/containers](https://github.com/ReproNim/containers), which includes BIDS Apps, Neurodesk and SpikeInterface |
+| Genomics, bioinformatics | [BioContainers](https://biocontainers.pro) |
+| Statistics in R | [Rocker](https://rocker-project.org) |
+| General Python and notebooks | [Jupyter Docker Stacks](https://github.com/jupyter/docker-stacks) |
+
+```bash
+# Example: a genomics tool from BioContainers
+datalad containers-add samtools \
+  --url https://depot.galaxyproject.org/singularity/samtools:1.21--h50ea8bc_0 \
+  --call-fmt 'singularity exec {img} {cmd}'
+glimmer run research-program --experiment experiment-x --container-name samtools -- samtools --version
+```
+
+A lab or field can also share its own collection: a DataLad dataset with images registered in it, installed as a subdataset like ReproNim's.
+
 ## Time and memory with con/duct
 
 [con/duct](https://github.com/con/duct) measures a command while it runs. Add `--duct` to a native run:

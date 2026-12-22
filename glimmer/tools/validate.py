@@ -448,6 +448,20 @@ def validate(rokb_path: Path, schema: dict, *, strict: bool = False):
                         f"(if this is cited external literature, use `type: reference` or set `role: external-reference`)"
                     )
 
+        if node_type == "program" and "stamped" in fm:
+            entries = fm["stamped"] if isinstance(fm["stamped"], dict) else {}
+            if not entries:
+                errors.append(f"{path}: `stamped` must be a map (write it with `glimmer stamped --write`)")
+            for code, entry in entries.items():
+                if not isinstance(entry, dict):
+                    continue
+                if entry.get("status") not in ("found", "partial", "missing", "review"):
+                    errors.append(f"{path}: `stamped.{code}.status` must be found, partial, missing or review")
+                if "judgment" in entry and entry["judgment"] not in ("met", "not-met", "not-applicable"):
+                    errors.append(f"{path}: `stamped.{code}.judgment` must be met, not-met or not-applicable")
+                if "judgment" in entry and not entry.get("judged-by"):
+                    errors.append(f"{path}: `stamped.{code}` has a judgment but no `judged-by`")
+
         if strict and node_type == "concept" and "claim-kind" in fm and "concept-kind" not in fm:
             warnings.append(f"{path}: concept sets profile `claim-kind` without core `concept-kind`")
 

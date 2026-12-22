@@ -14,7 +14,7 @@ from typing import Any, Optional
 
 from glimmer.tools.containers import registered_image
 from glimmer.tools.doctor import _run_coverage
-from glimmer.tools.sync import _project_root_for
+from glimmer.tools.sync import _project_root_for, _utc_now_iso, _write_md_sidecar, sync_rokb
 from glimmer.tools.validate import iter_sidecar_paths, read_sidecar
 
 PRINCIPLES_VERSION = "0.3.0"
@@ -55,16 +55,47 @@ def _git(root: Path, *args: str) -> Optional[str]:
     return out.stdout if out.returncode == 0 else None
 
 
-def check_stamped(rokb: Path, project_root: Optional[Path] = None) -> dict[str, Any]:
-    rokb = Path(rokb).resolve()
+JUDGMENTS = ("met", "not-met", "not-applicable")
+
+
+def _load(rokb: Path) -> dict[str, tuple[Path, dict, str]]:
     if not (rokb / "_glimmer-index.json").is_file():
         raise FileNotFoundError(f"No _glimmer-index.json found in {rokb}")
-    root = Path(project_root).resolve() if project_root else _project_root_for(rokb)
-    nodes: dict[str, tuple[Path, dict, str]] = {}
+    nodes = {}
     for path in iter_sidecar_paths(rokb):
         fm, body = read_sidecar(path)
         if fm.get("id"):
             nodes[fm["id"]] = (path, fm, body)
+    return nodes
+
+
+def _targets(fm: dict, *kinds: str) -> set[str]:
+    return {str(e.get("target")) for e in fm.get("edges") or [] if isinstance(e, dict) and e.get("type") in kinds}
+
+
+def _members(nodes: dict[str, tuple[Path, dict, str]], program: str) -> dict[str, tuple[Path, dict, str]]:
+    """Nodes in a program or its subprojects. A graph with one program belongs to it entirely."""
+    programs = {n for n, (_, fm, _) in nodes.items() if fm.get("type") == "program"}
+    if programs == {program}:
+        return nodes
+    family = {program}
+    while more := {p for p in programs - family if _targets(nodes[p][1], "part-of") & family}:
+        family |= more
+    listed = set().union(*(_targets(nodes[p][1], "includes-dataset", "includes-experiment") for p in family))
+    return {n: v for n, v in nodes.items() if n in family | listed or _targets(v[1], "in-program") & family}
+
+
+def check_stamped(rokb: Path, project_root: Optional[Path] = None, program: Optional[str] = None) -> dict[str, Any]:
+    rokb = Path(rokb).resolve()
+    nodes = _load(rokb)
+    root = Path(project_root).resolve() if project_root else _project_root_for(rokb)
+    stored: dict[str, Any] = {}
+    if program:
+        if program not in nodes or nodes[program][1].get("type") != "program":
+            raise LookupError(f"`{program}` is not a program node in {rokb}")
+        saved = nodes[program][1].get("stamped")
+        stored = saved if isinstance(saved, dict) else {}
+        nodes = _members(nodes, program)
     of_type = lambda kind: [fm for _, fm, _ in nodes.values() if fm.get("type") == kind]
     runs = [r for r in of_type("run-record") if str(r.get("status") or "").lower() == "executed"]
     datasets = of_type("dataset")
@@ -115,9 +146,40 @@ def check_stamped(rokb: Path, project_root: Optional[Path] = None) -> dict[str, 
     for code, level, text, action in PRINCIPLES:
         status, evidence = found.get(code, ("review", "needs a person to judge"))
         items.append({"code": code, "level": level, "principle": text, "status": status, "evidence": evidence,
-                      **({} if status == "found" else {"next": action})})
+                      **({} if status == "found" else {"next": action}),
+                      **{k: v for k, v in (stored.get(code.replace(".", "")) or {}).items() if k.startswith("judg")}})
     counts = {s: sum(i["status"] == s for i in items) for s in ("found", "partial", "missing", "review")}
-    return {"principles-version": PRINCIPLES_VERSION, "project-root": str(root), "counts": counts, "items": items}
+    return {"principles-version": PRINCIPLES_VERSION, "project-root": str(root), "program": program,
+            "nodes-checked": len(nodes), "counts": counts, "must-open": _must_open(items), "items": items}
+
+
+def _must_open(items: list[dict[str, Any]]) -> list[str]:
+    """`must` requirements that are unsettled. A person's judgment outranks the automatic check."""
+    settled = lambda i: i["judgment"] != "not-met" if i.get("judgment") else i["status"] == "found"
+    return [i["code"].replace(".", "") for i in items if i["level"] == "must" and not settled(i)]
+
+
+def write_stamped(rokb: Path, report: dict[str, Any], judgments: dict[str, dict[str, str]]) -> dict[str, Any]:
+    """Store the report on its program node, one field per requirement. Earlier judgments are kept."""
+    rokb = Path(rokb).resolve()
+    path, fm, body = _load(rokb)[report["program"]]
+    if path.is_symlink():
+        raise ValueError(f"{path} is a link, probably locked by git-annex; unlock it first")
+    for item in report["items"]:
+        item.update(judgments.get(item["code"], {}))
+    report["must-open"] = _must_open(report["items"])
+    head = _git(Path(report["project-root"]), "rev-parse", "HEAD")
+    fm["stamped"] = {
+        "principles-version": report["principles-version"],
+        "checked-at": _utc_now_iso(),
+        **({"checked-commit": head.strip()} if head else {}),
+        "must-open": report["must-open"],
+        **{i["code"].replace(".", ""): {k: v for k, v in i.items() if k in ("status", "evidence") or k.startswith("judg")}
+           for i in report["items"]},
+    }
+    _write_md_sidecar(path, fm, body)
+    sync_rokb(rokb)
+    return report
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -127,11 +189,35 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
     ap.add_argument("rokb", help="path to a Glimmer RO-KB directory")
     ap.add_argument("--project-root", type=Path, default=None, help="explicit project directory")
+    ap.add_argument("--program", default=None, help="study to check (needed when the graph has several and you use --write)")
+    ap.add_argument("--write", action="store_true", help="store the result on the program node, one field per requirement")
+    ap.add_argument("--judge", action="append", default=[], metavar="CODE=JUDGMENT",
+                    help=f"record a person's decision, e.g. M.3=met ({', '.join(JUDGMENTS)}); needs --by and --write")
+    ap.add_argument("--by", default=None, help="who made the --judge decisions (persona node ID or ORCID)")
+    ap.add_argument("--note", default=None, help="reason for the --judge decisions")
     ap.add_argument("--json", action="store_true", dest="as_json", help="emit machine-readable JSON")
     args = ap.parse_args(argv)
+    codes = {code for code, *_ in PRINCIPLES}
+    judgments = {}
+    for spec in args.judge:
+        code, _, value = spec.partition("=")
+        if code not in codes or value not in JUDGMENTS:
+            ap.error(f"--judge `{spec}`: use CODE=JUDGMENT, such as M.3=met")
+        judgments[code] = {"judgment": value, "judged-by": args.by, "judged-on": _utc_now_iso()[:10],
+                           **({"judgment-note": args.note} if args.note else {})}
+    if judgments and not (args.by and args.write):
+        ap.error("--judge needs --by and --write")
     try:
-        report = check_stamped(Path(args.rokb), args.project_root)
-    except FileNotFoundError as exc:
+        program = args.program
+        if args.write and not program:
+            programs = sorted(n for n, (_, fm, _) in _load(Path(args.rokb).resolve()).items() if fm.get("type") == "program")
+            if len(programs) != 1:
+                ap.error(f"--write needs --program; this graph has: {', '.join(programs) or 'no program nodes'}")
+            program = programs[0]
+        report = check_stamped(Path(args.rokb), args.project_root, program)
+        if args.write:
+            report = write_stamped(Path(args.rokb), report, judgments)
+    except (FileNotFoundError, LookupError, ValueError) as exc:
         ap.error(str(exc))
     if args.as_json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
@@ -141,8 +227,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     mark = {"found": "✓", "partial": "~", "missing": "✗", "review": "?"}
     for i in report["items"]:
         print(f"  {mark[i['status']]} {i['code']} ({i['level']}) {i['principle']}: {i['evidence']}")
-        if "next" in i and i["level"] == "must":
+        if i.get("judgment"):
+            print(f"        judged {i['judgment']} by {i.get('judged-by')} on {i.get('judged-on')}")
+        elif "next" in i and i["level"] == "must":
             print(f"        next: {i['next']}")
+    print(f"Open `must` items: {', '.join(report['must-open']) or 'none'}")
+    if args.write:
+        print(f"Saved to `{report['program']}`.")
     print("This is evidence, not a compliance certificate.")
     return 0
 
