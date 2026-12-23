@@ -113,6 +113,7 @@ docs/
 ├── retrieval-adapter.md     # Plugging custom literature retrievers into Glimmer
 ├── extending-the-schema.md  # Proposing new entity or edge types
 ├── interop.md               # Mapping to BIDS, NIDM, RO-Crate, JSON-LD, and schema.org
+├── stamped.md               # Mapping to the STAMPED reproducibility principles, with gaps
 ├── design-rationale.md      # Why file-backed typed sidecars over a central database
 ├── data-hosting.md          # Multi-tier storage and IRB/DUA boundaries
 ├── paper-citation.md        # Citation metadata and BibTeX

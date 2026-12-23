@@ -13,12 +13,14 @@ supported formats, migration requirements and untested integration boundaries.
 """
 
 import sys, os, json, hashlib, argparse, shutil, subprocess, xml.dom.minidom
-import io, math, re, shlex
+import io, math, re, shlex, tempfile
 from datetime import datetime, timezone
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
 import yaml
+
+from glimmer.tools.containers import registered_image
 
 RUNNER_VERSION = "glimmer-run 0.9.0-datalad"
 SUCCESS = {"executed", "verified", "normalized-match", "reproduced-within-tolerance", "structurally-valid", "checks-passed"}
@@ -139,6 +141,21 @@ def load_graph(rokb):
 
 def _norm(rel, run_root):
     return (Path(run_root) / rel).resolve() if rel else None
+
+
+def _locate(path) -> Path:
+    """Resolve a path but stop at a git-annex link, so the file keeps its own name.
+
+    Annexed files are links to content-named objects. Following them would record the
+    object's path, and would make two files with equal content look like one.
+    """
+    path = Path(path).absolute()
+    for _ in range(40):
+        path = path.parent.resolve() / path.name
+        if not path.is_symlink() or "annex/objects" in os.readlink(path).replace("\\", "/"):
+            break
+        path = path.parent / os.readlink(path)
+    return path
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -429,7 +446,9 @@ def execute(run_fm, run_root, *, no_container):
         return 1, "not executed", "registered container name and full SHA-256 required; use --no-container explicitly for host execution"
     if not shutil.which("datalad"):
         return 1, "not executed", "DataLad unavailable; no host fallback"
-    listing = subprocess.run(["datalad", "-f", "json", "containers-list", "-d", str(run_root)],
+    # `<subdataset>/<name>` addresses an image registered in a subdataset, e.g. ReproNim/containers
+    recursive = ["--recursive"] if "/" in name else []
+    listing = subprocess.run(["datalad", "-f", "json", "containers-list", "-d", str(run_root), *recursive],
                              cwd=run_root, capture_output=True, text=True)
     if listing.returncode:
         return 1, "not executed", "container registration unavailable (install datalad-container); no host fallback"
@@ -600,7 +619,7 @@ def _run_node(rokb, node_id, v, *, mode, offline, no_container, no_gate, graph, 
             raise ValueError("output must resolve to a derivative node")
         if not pin.get("output-path") or _tier(fm, pin) not in ("byte-identical", "normalized-content", "numeric-tolerance", "structural"):
             raise ValueError("output path and supported verification tier required")
-        paths.append(_norm(pin["output-path"], run_root))
+        paths.append(_locate(Path(run_root) / pin["output-path"]))
     if len(set(paths)) != len(paths) or len({p["node"] for p in outputs}) != len(outputs):
         raise ValueError("duplicate output paths or nodes")
     v.status, v.provenance_mode, v.command = fm.get("status", "unknown"), fm["provenance-mode"], fm.get("command", "")
@@ -610,27 +629,42 @@ def _run_node(rokb, node_id, v, *, mode, offline, no_container, no_gate, graph, 
         v.notes = "input availability, content pin or declared standard failed"
         return v
     input_paths = {Path(i["path"]).resolve() for i in v.inputs}
-    if input_paths.intersection(paths):
+    if input_paths.intersection(p.resolve() for p in paths):
         raise ValueError("outputs must not overwrite pinned inputs")
     before = {p: p.stat() if p.exists() else None for p in paths}
     # Supply resolved explicit inputs to DataLad, including pins whose path is on the node.
     execution_fm = {**fm, "inputs": [{**p, "path": i["path"]} for p, i in zip(fm["inputs"], v.inputs)]}
-    v.exit_code, via, stderr = execute(execution_fm, run_root, no_container=no_container)
+    # git-annex keeps the stored object when a rerun writes the same bytes, so file times cannot
+    # show that an annexed output was written again. Set its link aside and require a new file.
+    links = {p: os.readlink(p) for p in paths if p.is_symlink()}
+    not_written = []
+    try:
+        for p in links:
+            p.unlink()
+            before[p] = None
+        v.exit_code, via, stderr = execute(execution_fm, run_root, no_container=no_container)
+    finally:
+        for p, target in links.items():
+            if not os.path.lexists(p):
+                not_written.append(p)
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.symlink_to(target)
     v.environment = {"container-digest": fm.get("container-digest"), "resolved-via": via,
                      "pinned": not no_container and v.exit_code == 0, "standards-bypassed": no_gate}
     if v.exit_code:
         v.notes = stderr
         return v
     for pin, path in zip(outputs, paths):
-        if not path.is_file():
+        if path in not_written or not path.is_file():
             v.notes = "declared output missing: " + str(pin["output-path"])
             return v
         old = before[path]
         if old and (old.st_ino, old.st_mtime_ns, old.st_size) == (path.stat().st_ino, path.stat().st_mtime_ns, path.stat().st_size):
             v.notes = "declared output was not refreshed: " + str(pin["output-path"])
             return v
-        raw = sha256_file(path)
-        h, norm = normalized_hash(path) if _tier(fm, pin) == "normalized-content" else (raw, "none")
+        content = path.resolve()  # hash the bytes, not the digest in an annex link's name
+        raw = sha256_file(content)
+        h, norm = normalized_hash(content) if _tier(fm, pin) == "normalized-content" else (raw, "none")
         if _tier(fm, pin) == "normalized-content" and (norm.startswith("raw") or norm == "none"):
             v.notes = "requested normalization unavailable: " + norm
             return v
@@ -844,8 +878,16 @@ def _snapshot_output_tree(workdir: Path, rokb: Path) -> dict[Path, tuple[int, in
         for p in d.rglob("*"):
             if p.is_file() and not p.name.startswith(".") and "__pycache__" not in p.parts:
                 st = p.stat()
-                snap[p.resolve()] = (st.st_mtime_ns, st.st_size)
+                snap[_locate(p)] = (st.st_mtime_ns, st.st_size)
     return snap
+
+
+def _duct_summary(info_path: Path) -> dict:
+    """Keep only measurements from a con/duct log; hostname, user and paths are dropped."""
+    info = json.loads(info_path.read_text())
+    summary = info.get("execution_summary") or {}
+    kept = {k.replace("_", "-"): summary[k] for k in ("wall_clock_time", "peak_rss", "average_rss", "peak_pcpu", "average_pcpu", "num_samples") if summary.get(k) is not None}
+    return {"collector": "con/duct", "collector-version": info.get("duct_version"), "log-schema": info.get("schema_version"), **kept}
 
 
 def capture_command_run(
@@ -863,6 +905,7 @@ def capture_command_run(
     manifest_path: str | None = None,
     backend: str = "auto",
     container_name: str | None = None,
+    duct: bool = False,
 ) -> dict:
     """Execute `<command_argv>`, hash script + inputs + outputs, and emit/update
     canonical `derivative` and `run-record` sidecars without manual YAML authoring.
@@ -912,6 +955,11 @@ def capture_command_run(
     else:
         use_datalad = False
     repo_head_before = _git_head_sha(workdir) if is_datalad_ds else None
+    container_image = registered_image(workdir, container_name) if container_name else None
+    if duct and use_datalad:
+        raise ValueError("--duct measures native runs only; add --backend native")
+    if duct and not shutil.which("duct"):
+        raise RuntimeError("`duct` is not on PATH. Install it with `pip install con-duct`.")
 
     # Index all current sidecars on disk
     by_id: dict[str, tuple[Path, dict, str]] = {}
@@ -935,6 +983,11 @@ def capture_command_run(
         raise KeyError(f"Experiment `{experiment_id}` not found in {rokb_dir}.{hint}")
 
     exp_path, exp_fm, exp_body = by_id[experiment_id]
+    if parse_annex_key(exp_path):
+        raise RuntimeError(
+            f"`{exp_path}` is a locked git-annex file, so Glimmer cannot update the graph. Nothing was run. "
+            "Keep text in Git: `datalad run-procedure cfg_text2git`, then `git annex unannex <graph dir>` and `datalad save`."
+        )
     now_iso = _utc_now_iso()
 
     # Detect workflow script in command_argv
@@ -944,7 +997,7 @@ def capture_command_run(
     for tok in command_argv:
         if tok.startswith("-"):
             continue
-        cand = (workdir / tok).resolve() if not Path(tok).is_absolute() else Path(tok).resolve()
+        cand = _locate(workdir / tok)
         if cand.is_file() and cand.suffix.lower() in {".py", ".r", ".sh", ".jl", ".m", ".pl"}:
             script_path = cand
             try:
@@ -993,14 +1046,14 @@ def capture_command_run(
     cli_out_candidates: list[Path] = []
     for idx_tok, tok in enumerate(command_argv):
         if tok in ("-o", "--out", "--output", "--out-json", "--out-file") and idx_tok + 1 < len(command_argv):
-            p_out = (workdir / command_argv[idx_tok + 1]).resolve()
+            p_out = _locate(workdir / command_argv[idx_tok + 1])
             cli_out_candidates.append(p_out)
         elif tok.startswith(("--out=", "--output=")):
             val = tok.split("=", 1)[1]
             if val:
-                cli_out_candidates.append((workdir / val).resolve())
-    explicit_out_paths = [(workdir / spec).resolve() for spec in (output_specs or [])]
-    all_declared_outs = {p.resolve() for p in (explicit_out_paths + cli_out_candidates)}
+                cli_out_candidates.append(_locate(workdir / val))
+    explicit_out_paths = [_locate(workdir / spec) for spec in (output_specs or [])]
+    all_declared_outs = set(explicit_out_paths + cli_out_candidates)
 
     # Resolve inputs (explicit --input, else CLI file args, else experiment realized-by datasets, else script/experiment manifest)
     input_pins: list[dict] = []
@@ -1082,7 +1135,7 @@ def capture_command_run(
         for tok in command_argv[1:]:
             if tok.startswith("-"):
                 continue
-            cand = (workdir / tok).resolve()
+            cand = _locate(workdir / tok)
             if cand == script_path or cand in all_declared_outs:
                 continue
             if cand.is_file():
@@ -1112,6 +1165,8 @@ def capture_command_run(
     }
 
     datalad_run_commit: str | None = None
+    container_digest: str | None = None
+    resource_usage: dict | None = None
     if use_datalad:
         exp_short_msg = _slug(experiment_id.replace("experiment-", "").replace("exp-", ""))
         dl_msg = run_name or f"glimmer: {exp_short_msg}"
@@ -1140,10 +1195,19 @@ def capture_command_run(
             raise RuntimeError(f"DataLad execution failed with exit code {proc.returncode}: {shlex.join(exec_argv)}")
         datalad_run_commit = _git_head_sha(workdir)
         prov_engine = "datalad-containers-run" if container_name else "datalad-run"
+        if container_image:
+            if not container_image.is_file():
+                raise RuntimeError(f"container image `{container_name}` has no local content to hash; no run-record written")
+            container_digest = sha256_file(container_image.resolve())
     else:
         resolved_via = "glimmer run capture wrapper (host subprocess)"
         prov_engine = "glimmer-native"
-        proc = subprocess.run(command_argv, cwd=workdir, capture_output=True, text=True)
+        with tempfile.TemporaryDirectory() as logs:
+            prefix = f"{logs}/duct_"
+            wrapper = ["duct", "--fail-time", "0", "-p", prefix] if duct else []
+            proc = subprocess.run(wrapper + list(command_argv), cwd=workdir, capture_output=True, text=True)
+            if duct and proc.returncode == 0:
+                resource_usage = _duct_summary(Path(prefix + "info.json"))
         if proc.stdout:
             sys.stdout.write(proc.stdout)
         if proc.stderr:
@@ -1177,8 +1241,8 @@ def capture_command_run(
             seen_out_files.add(p)
             produced_files.append(p)
 
-    input_resolved_set = {(workdir / pin["path"]).resolve() for pin in input_pins if pin.get("path")}
-    produced_files = [p for p in produced_files if p.resolve() not in input_resolved_set]
+    input_resolved_set = {_locate(workdir / pin["path"]) for pin in input_pins if pin.get("path")}
+    produced_files = [p for p in produced_files if p not in input_resolved_set]
 
     if not produced_files:
         raise ValueError(
@@ -1195,10 +1259,10 @@ def capture_command_run(
 
     for out_p in produced_files:
         try:
-            rel_out = out_p.resolve().relative_to(workdir).as_posix()
+            rel_out = out_p.relative_to(workdir).as_posix()
         except ValueError:
-            rel_out = str(out_p.resolve())
-        raw_h = sha256_file(out_p)
+            rel_out = str(out_p)
+        raw_h = sha256_file(out_p.resolve())
         tier = "normalized-content" if (provenance_mode == "deterministic" and out_p.suffix.lower() == ".json") else (
             "byte-identical" if provenance_mode == "deterministic" else default_tier
         )
@@ -1270,11 +1334,11 @@ def capture_command_run(
         "tier": "execute",
         "runner-version": RUNNER_VERSION,
         "environment": {
-            "container-digest": None,
+            "container-digest": container_digest,
             "resolved-via": resolved_via,
             "provenance-engine": prov_engine,
             "datalad-run-commit": datalad_run_commit,
-            "pinned": bool(use_datalad),
+            "pinned": container_digest is not None,
             "standards-bypassed": False,
         },
         "outputs-checked": outputs_checked,
@@ -1313,6 +1377,7 @@ def capture_command_run(
         "runner-version": RUNNER_VERSION,
         "exit-code": 0,
         "outputs-checked": outputs_checked,
+        **({"resource-usage": resource_usage} if resource_usage else {}),
     })
 
     rr_fm["modified"] = now_iso
@@ -1328,6 +1393,12 @@ def capture_command_run(
     rr_fm["provenance-engine"] = prov_engine
     if datalad_run_commit:
         rr_fm["datalad-run-commit"] = datalad_run_commit
+    # Describe only this run: drop an earlier attempt's image if this one had none
+    for key, value in (("container-image", container_name), ("container-digest", container_digest)):
+        if value:
+            rr_fm[key] = value
+        else:
+            rr_fm.pop(key, None)
     rr_fm["status"] = "executed"
     rr_fm["inputs"] = input_pins
     rr_fm["outputs"] = output_pins
@@ -1398,7 +1469,8 @@ def _main_capture(raw_argv: list[str]) -> int:
     ap.add_argument("--name", dest="run_name", default=None, help="human-readable run title")
     ap.add_argument("--provenance-mode", choices=["deterministic", "stochastic", "agent-inferred"], default="deterministic")
     ap.add_argument("--backend", choices=["auto", "native", "datalad"], default="auto", help="execution backend: auto (datalad when available in a .datalad repo), native, or datalad (fail closed)")
-    ap.add_argument("--container-name", default=None, help="registered DataLad container name (invokes `datalad containers-run`)")
+    ap.add_argument("--container-name", default=None, help="registered DataLad container, or <subdataset>/<name> (invokes `datalad containers-run`)")
+    ap.add_argument("--duct", action="store_true", help="record time and memory with con/duct (native runs only)")
     ap.add_argument("--run-root", default=None, help="explicit project working directory")
     ap.add_argument("--manifest", default=None, help="optional provenance manifest JSON output path")
     ap.add_argument("--json", action="store_true", dest="as_json", help="emit JSON receipt")
@@ -1419,8 +1491,9 @@ def _main_capture(raw_argv: list[str]) -> int:
             manifest_path=args.manifest,
             backend=args.backend,
             container_name=args.container_name,
+            duct=args.duct,
         )
-    except (ValueError, KeyError, FileNotFoundError, RuntimeError) as exc:
+    except (ValueError, LookupError, FileNotFoundError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

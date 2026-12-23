@@ -15,10 +15,18 @@ All notable changes to Glimmer (`glimmer-rokb`) are documented in this file.
   - **Fail-closed execution gate (`derivative.execution-status`, `derivative.exit-code`):** Blocks downstream `finding-*` and `publication-*` prose emission (`EXECUTION_FAILED_UNBLOCKED`) whenever an upstream derivative failed execution, eliminating crash-prose hallucinations structurally.
   - **Domain-general construct / nuisance-shortcut guard (`concept.covariate-only-variables`, `concept.required-covariates`, `derivative.tested-variables`):** Separates QC/nuisance covariates from substantive discovery targets (`CONSTRUCT_QC_SHORTCUT`), preventing autonomous self-improvement loops from reward-hacking on image-quality metrics unless explicitly elected via `elected-challenges`.
 
+- **Containers from subdatasets:** `glimmer run --container-name <subdataset>/<name>` runs images registered in a DataLad subdataset such as ReproNim/containers, and records the image's SHA-256 so `glimmer rerun` can check it (#34).
+- **`glimmer run --duct`** records time and memory for native runs with con/duct (#34).
+- **Archive imports keep paper and code links** from OpenNeuro and DANDI, with DANDI's stated relation, under `metrics.related_publications` and `metrics.related_code`.
+- `docs/stamped.md` maps Glimmer to the STAMPED principles, including the gaps (#33).
+
 ### Changed
 - **`glimmer worker` now verifies its input data instead of repeating the job's hash.** Register local data with `glimmer worker join --dataset ID=PATH`. The worker hashes the directory, refuses a mismatch, un-fetched git-annex files or an unregistered dataset, and mounts it read-only at `/data`. Previously the signed receipt copied `input_dataset_hash` from the job. **Workers must register their datasets before they can accept jobs that pin data.**
 
 ### Fixed
+- `glimmer run` recorded git-annex's internal object path, twice, for any output that git-annex stored, and `glimmer rerun` then refused the record. Outputs and scripts now keep their own paths. **Run-records whose `output-path` starts with `.git/annex/objects` should be made again.**
+- `glimmer run` recorded `pinned: true` for DataLad runs with no container. It now means a container image was hashed.
+- `glimmer run` stops before executing when the graph's files are locked by git-annex, instead of failing afterwards.
 - The OpenNeuro/DANDI importer test was never collected by `unittest`, so CI did not run it.
 - `examples/retrieval-adapter` now emits a graph that passes `glimmer doctor --strict`. The graph is committed and audited in CI.
 

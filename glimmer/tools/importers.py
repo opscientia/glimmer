@@ -155,6 +155,56 @@ def _infer_instruments_from_dandi(approaches: list[str], techniques: list[str], 
     return out or ["instrument-electrophysiology-general"]
 
 
+_DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>|,;\\]+")
+_CODE_RE = re.compile(r"https?://(?:www\.)?(?:github|gitlab)\.com/[\w.-]+/[\w.-]+")
+
+
+def _dois(text: str) -> list[str]:
+    found = []
+    for raw in _DOI_RE.findall(text):
+        doi = raw.rstrip(".:")
+        while doi.endswith((")", "]", "}")) and doi.count("([{"[")]}".index(doi[-1])]) < doi.count(doi[-1]):
+            doi = doi[:-1].rstrip(".:")
+        # bioRxiv/medRxiv URLs append a version that is not part of the DOI
+        found.append(re.sub(r"^(10\.(?:1101|64898)/.+?)v\d+$", r"\1", doi.lower()))
+    return list(dict.fromkeys(found))
+
+
+def _repos(text: str) -> list[str]:
+    urls = (re.sub(r"(\.git)?[.]*$", "", u) for u in _CODE_RE.findall(text))
+    return list(dict.fromkeys(urls))
+
+
+def _openneuro_links(desc: dict, own_doi: str) -> dict[str, Any]:
+    """Links the authors listed. OpenNeuro does not say how each one relates to the data."""
+    refs = desc.get("ReferencesAndLinks") or []
+    text = " \n".join([*(str(r) for r in (refs if isinstance(refs, list) else [refs])), str(desc.get("HowToAcknowledge") or "")])
+    own = set(_dois(own_doi))
+    return {
+        "related_publications": [{"doi": d, "relation": "unspecified"} for d in _dois(text) if d not in own and not d.startswith("10.18112/")],
+        "related_code": [{"url": u, "relation": "unspecified"} for u in _repos(text)],
+    }
+
+
+def _dandi_links(resources: Any, own_doi: str) -> dict[str, Any]:
+    """Links the authors listed, keeping DANDI's relation (e.g. IsDescribedBy)."""
+    own, pubs, code = set(_dois(own_doi)), {}, {}
+    for res in resources or []:
+        if not isinstance(res, dict):
+            continue
+        text = f"{res.get('identifier') or ''} \n{res.get('url') or ''}"
+        relation = str(res.get("relation") or "unspecified").replace("dcite:", "")
+        for u in _repos(text):
+            code.setdefault(u, relation)
+        for d in _dois(text):
+            if d not in own and not d.startswith("10.48324/"):
+                pubs.setdefault(d, relation)
+    return {
+        "related_publications": [{"doi": d, "relation": r} for d, r in pubs.items()],
+        "related_code": [{"url": u, "relation": r} for u, r in code.items()],
+    }
+
+
 def fetch_openneuro_dataset(
     dataset_id: str,
     *,
@@ -171,7 +221,7 @@ def fetch_openneuro_dataset(
           tag
           created
           hexsha
-          description { Name License Authors DatasetDOI Funding }
+          description { Name License Authors DatasetDOI Funding ReferencesAndLinks HowToAcknowledge }
           summary { modalities secondaryModalities sessions subjects tasks totalFiles size dataProcessed }
         }
       }
@@ -229,6 +279,7 @@ def fetch_openneuro_dataset(
         "species": ["Homo sapiens"],
         "tasks": tasks[:20],
         "authors": authors[:12],
+        **_openneuro_links(desc, doi),
     }
 
 
@@ -354,6 +405,7 @@ def fetch_dandi_dandiset(
         "species": species or ["unspecified"],
         "tasks": techniques[:12],
         "authors": authors[:12],
+        **_dandi_links(detail.get("relatedResource"), doi),
     }
 
 
@@ -474,6 +526,7 @@ def import_records_into_rokb(
                 "modalities": rec.get("modalities") or [],
                 "secondary_modalities": rec.get("secondary_modalities") or [],
                 "tasks": rec.get("tasks") or [],
+                **{k: rec[k] for k in ("related_publications", "related_code") if rec.get(k)},
             },
             "edges": edges,
         }
