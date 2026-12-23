@@ -9,7 +9,7 @@
 | **[BIDS](https://bids.neuroimaging.io)** | File layout for neuroimaging datasets | A Glimmer `dataset` sidecar is a BIDS `.json` sidecar plus a `_x-glimmer` block. Existing BIDS tools continue to work. |
 | **[NIDM-Results](https://github.com/incf-nidash/nidm)** | Statistical workflow descriptions | A Glimmer `derivative` node can wrap a NIDM-Results JSON-LD object. The NIDM identifier becomes a field on the Glimmer node. |
 | **[DataLad](https://www.datalad.org)** | Distributed version control over data | Glimmer graphs live inside DataLad-managed file trees. The graph survives `datalad export` because it IS the file tree. |
-| **[RO-Crate](https://www.researchobject.org/ro-crate/)** | Archive-level packaging of research artifacts | Glimmer is the working-time structure; RO-Crate is the publish-time export. `glimmer export-rocrate` (v0.2) emits a Glimmer graph as an RO-Crate manifest. |
+| **[RO-Crate](https://www.researchobject.org/ro-crate/)** | Archive-level packaging of research artifacts | Glimmer is the working-time structure; RO-Crate is the publish-time export. `glimmer export-rocrate` (planned CLI stub) will emit a Glimmer graph as an RO-Crate manifest. |
 | **[JSON-LD](https://json-ld.org)** | Linked-data serialization | A Glimmer sidecar can be losslessly serialized to JSON-LD by adding an `@context` field; this is the canonical machine-readable export. |
 | **[schema.org](https://schema.org)** | Cross-domain semantic vocabulary | Glimmer's entity types align with `schema.org/Dataset`, `schema.org/SoftwareApplication`, `schema.org/ScholarlyArticle`, etc. JSON-LD export uses these where possible. |
 | **[ProvONE](https://purl.dataone.org/provone-v1-dev)** / **PROV-O** | Provenance semantics | Glimmer's edge types (`produced-by`, `derives-from`) map to PROV-O predicates (`prov:wasGeneratedBy`, `prov:wasDerivedFrom`). |
@@ -81,7 +81,7 @@ For a BIDS-conformant project that doesn't yet have a Glimmer overlay:
 glimmer import-bids /path/to/bids/dataset --output /path/to/rokb
 ```
 
-This is **not yet implemented in v0.1.** The plan for v0.2:
+This is **currently a planned CLI stub** (not yet implemented):
 
 1. Walk the BIDS file tree.
 2. Create a `dataset` node per scan and per subject.
@@ -99,7 +99,7 @@ Once a project ships, the Glimmer working-time graph can be exported as a public
 glimmer export-rocrate /path/to/rokb --output /path/to/rocrate
 ```
 
-This is **not yet implemented in v0.1.** The plan for v0.2:
+This is **currently a planned CLI stub** (not yet implemented):
 
 1. Emit a `ro-crate-metadata.json` at the export root.
 2. Translate each Glimmer node to an RO-Crate entity with the matching `@type`.

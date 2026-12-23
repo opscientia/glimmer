@@ -1,6 +1,12 @@
-# Glimmer Schema (v0.7)
+# Glimmer Schema (v0.9.1)
 
 Research-object knowledge-base schema. Sidecars are YAML front-matter (mirrors shimmer-kb's `memory/*.md` pattern) when standalone, or BIDS-native JSON augmented with an `_x-glimmer` block when extending a BIDS sidecar in place. Every node is a file. Edges are properties on the source node.
+
+v0.9.1 hardens epistemic review, pre-execution guards, STAMPED auditing, and container/code provenance coordinates:
+- Adds the [`review`](#review) core node type (2-tier open-submission / evidence-gated adversarial review), pre-registration pins (`prereg-commit`, `prereg-sha256`) on [`experiment`](#experiment), tabular profiling (`column-stats`, `degenerate-columns`) on [`dataset`](#dataset), nuisance-shortcut guards (`covariate-only-variables`, `required-covariates`) on [`concept`](#concept), fail-closed `execution-status` / `exit-code` / `tested-variables` on [`derivative`](#derivative), `pid` on all nodes, and `glimmer stamped` evaluation ([`docs/stamped.md`](../../docs/stamped.md)).
+- Disambiguates `oci-manifest-digest` (OCI registry manifest `sha256:<64-hex>`) from `sif-sha256` (raw SHA-256 of a local Apptainer/Singularity `.sif` image file), and `workflow-definition-sha` (SHA-256 of script file bytes) from `code-commit` (40-hex Git commit OID) on [`method`](#method) and [`run-record`](#run-record). See [`docs/architecture.md`](../../docs/architecture.md).
+
+v0.9.0 (RFC-009) adds `visibility` (`public | collab-approved | local-private`), `produced-by`, and `attestations` across all node types, plus `canonical-metrics`, `null-or-negative-claims`, and `scope-guards` for prose cohesion linting (`glimmer lint`). v0.8.0 adds zero-YAML `glimmer run <rokb> --experiment <id> -- <cmd>`, append-only `attempts` receipts on [`run-record`](#run-record), and terminology governance (`glimmer terms`).
 
 v0.7.0 closes the everyday authoring, querying, and literature-citation loop:
 - Adds the [`reference`](#reference) core node type for external cited literature (distinct from [`publication`](#publication), which represents the project's own written outputs), plus backwards-compatible `role: external-reference | project-output` on `publication` so v0.6 graphs validate cleanly without forced re-typing.
@@ -19,7 +25,7 @@ v0.3.1 makes the core schema **domain-neutral**: fields fixed by a domain standa
 ```yaml
 ---
 id: <kebab-case-slug>            # MUST be unique within the dataset
-type: <one of: dataset|method|experiment|derivative|finding|concept|standard|publication|reference|persona|organization|program|instrument|run-record>
+type: <one of: dataset|method|experiment|derivative|finding|concept|standard|publication|reference|persona|organization|program|instrument|run-record|review>
 name: <human-readable name>
 created: <ISO8601>
 modified: <ISO8601>
@@ -176,8 +182,10 @@ tool: fsl.BET
 version: "fsl-6.0.5"
 parameters: {frac: 0.5, robust: true}
 parameters-hash: "sha256:..."
-workflow-definition-sha: "<git-sha of the .py file>"
-nipype-node-type: Node             # neuroimaging profile
+workflow-definition-sha: "sha256:..."   # SHA-256 of script/workflow file bytes
+code-commit: "25727b8..."               # 40-hex Git commit OID of the code repo
+oci-manifest-digest: "sha256:..."       # OCI image manifest digest (distinct from .sif file hash `sif-sha256`)
+nipype-node-type: Node                  # neuroimaging profile
 ```
 
 ### `derivative`
@@ -356,7 +364,7 @@ Required fields:
 - `inputs` — list of **input-pins** `{node, datalad-annex-key|datalad-commit-sha, conforms-to?, role}`; the content pin is required unless `status: planned`
 - `outputs` — list of **output-pins** `{node (→ a `derivative`), expected-hash, output-path, tier?}`
 
-Key optional fields: `container-image` / `container-digest` (registered DataLad container name and raw SHA-256 of its local image file, replayed via `datalad containers-run`), `reproduction-tolerance` (`{default:{rel,abs}, quantities:{<name>:{rel,abs}}}` for the numeric tier), `produced-by-agent` + `reasoning-trace` (required together, for agent/structural runs), `retriever-manifest` (structural tier). The runner writes back two blocks: `validation-gate` (per-input pinned+standard-valid result) and `replay-verdict` (the per-output verdict).
+Key optional fields: `container-image` / `container-digest` (plus explicit `oci-manifest-digest` for OCI registry manifest digests vs. `sif-sha256` for local DataLad/ReproNim `.sif` file bytes — never equate the two), `workflow-script` / `workflow-definition-sha` (file byte SHA-256) / `code-commit` (40-hex Git commit OID), `reproduction-tolerance` (`{default:{rel,abs}, quantities:{<name>:{rel,abs}}}` for the numeric tier), `produced-by-agent` + `reasoning-trace` (required together, for agent/structural runs), `retriever-manifest` (structural tier), and `attempts` (append-only dated execution/replay receipts). The runner writes back two blocks: `validation-gate` (per-input pinned+standard-valid result) and `replay-verdict` (the per-output verdict).
 
 Canonical edges:
 - `reruns` → `method` (the method this run executes)
@@ -406,6 +414,17 @@ and expected output [[derivative-synth-mean]]. `glimmer rerun` must reproduce th
 byte-for-byte. The runner writes `validation-gate` and `replay-verdict` back into this file.
 ```
 
+### `review`
+Two-tier open-submission / evidence-gated adversarial review node. Any human or AI reviewer can attach a `review` challenging, endorsing, or requiring controls on an experiment, finding, concept, derivative, run-record, or publication. When `gating: true` (PI, pre-registered blinded panels, or executable control-bearing reviews), `glimmer doctor --strict` blocks promotion of challenged findings to `status: supported` while `adjudication: open`.
+
+Required fields:
+- `review-mode` — `blind` | `informed` | `human-peer` | `community`
+- `adjudication` — `open` | `addressed` | `waived`
+
+Optional fields: `reviewers` (list of handles/models), `prompt-sha256` (hash of blind review prompt), `required-controls` (list of falsifiable controls), `gating` (`bool`), `prereg-commit`, `reviewer-signature`, and `impact-outcome` (`pending | confirmed-robustness | modified-claim | falsified-claim | caught-integrity-bug`).
+
+Canonical edges: `challenges`, `requires-control`, `endorses`, `addresses-concept`, `authored-by` → `persona`, and `cites` → `reference` or `publication` (resolved by `run-record` via `resolves-review`).
+
 ## Cross-cutting edges (`_universal-edges`)
 
 Some edges are allowed from **any** node type; the validator unions these in regardless of the source node's `edges-allowed`.
@@ -446,7 +465,7 @@ At the dataset root. Lists every node ID + its file path, and in v0.7.0 carries 
 
 ```json
 {
-  "schema": "glimmer/v0.7.0",
+  "schema": "glimmer/v0.9.1",
   "dataset-name": "ds000114-nipype-demo",
   "root-node": "program-demo",
   "entrypoints": ["concept-main-question"],

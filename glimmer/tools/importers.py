@@ -35,7 +35,7 @@ from glimmer.tools.validate import iter_sidecar_paths, read_sidecar
 
 OPENNEURO_GRAPHQL = "https://openneuro.org/crn/graphql"
 DANDI_API = "https://api.dandiarchive.org/api"
-USER_AGENT = "glimmer-rokb/0.9 (+https://github.com/opscientia/glimmer)"
+USER_AGENT = "glimmer-rokb/0.9.1 (+https://github.com/opscientia/glimmer)"
 
 _PII_SUB_RE = re.compile(r"\bsub-(?:[0-9]{4,}|[A-Za-z][0-9]{3,})\b")
 
