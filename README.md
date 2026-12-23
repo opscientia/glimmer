@@ -106,6 +106,7 @@ examples/
 └── ds000114-nipype/         # Neuroimaging worked example (DataLad + Nipype BET/FAST)
 
 docs/
+├── architecture.md          # End-to-end execution pipeline, contract registry & enforcement map
 ├── agent-protocol.md        # Verifiability contract for agent-produced outputs
 ├── agentic-loop.md          # Plans-as-issues and structured research loops over RO-KB
 ├── proactive-provenance.md  # Pre-flight gates, replay tiers, and equivalence receipts

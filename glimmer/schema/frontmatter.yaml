@@ -1,4 +1,4 @@
-# Glimmer Schema v0.8.0 - Front-Matter Field Definitions
+# Glimmer Schema v0.9.1 - Front-Matter Field Definitions
 #
 # This file is the machine-readable contract for what fields each entity type
 # must, may, and may not have in its sidecar front-matter. Validators consume
@@ -10,6 +10,20 @@
 #   optional:        — fields that MAY be present
 #   edges-allowed:   — edge types whose target is permitted from this node type
 #   body-required:   — whether the markdown body after the front-matter is required
+#
+# v0.9.1: added `review` core node type (2-tier open-submission / evidence-gated
+# adversarial review), `prereg-commit` / `prereg-sha256` on `experiment`, tabular
+# schema profiling (`column-stats`, `degenerate-columns`) on `dataset`, construct
+# shortcut guards (`covariate-only-variables`, `required-covariates`) on `concept`,
+# fail-closed `execution-status` / `exit-code` / `tested-variables` on `derivative`,
+# `pid` on `_common`, STAMPED requirement evidence (`glimmer stamped`), and explicit
+# disambiguation of `oci-manifest-digest` vs `sif-sha256` and `workflow-definition-sha`
+# (file SHA-256) vs `code-commit` (Git commit OID) on `method` and `run-record`.
+# v0.9.0 (RFC-009): added `visibility`, `produced-by`, and `attestations` on `_common`,
+# plus `canonical-metrics`, `null-or-negative-claims`, and `scope-guards` for prose
+# cohesion linting (`glimmer lint`).
+# v0.8.0: added zero-YAML `glimmer run <rokb> --experiment <id> -- <cmd>`, append-only
+# `attempts` receipts on `run-record`, and terminology governance (`glimmer terms`).
 #
 # v0.7.0: added the `reference` core node type for external cited literature
 # (distinct from `publication`, which models the project's own outputs), plus
@@ -54,7 +68,7 @@
 # can certify equivalence by output-match. `standard` gains an optional `validator`
 # hint so the runner's pre-run standards gate knows how to check conformance.
 
-schema-version: "0.8.0"
+schema-version: "0.9.1"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # domain profiles — this core schema defines only DOMAIN-NEUTRAL node types.
@@ -153,9 +167,12 @@ method:
   optional:
     parameters:        map                      # invocation parameters
     parameters-hash:   sha256                   # hash over the parameter manifest
-    container-image:   string                   # e.g., "nipreps/fmriprep:23.0.2"
-    container-digest:  string                   # sha256 of the container image
-    workflow-definition-sha: string             # git SHA of the workflow source file
+    container-image:   string                   # OCI image ref (e.g. "nipreps/fmriprep:23.0.2") or registered DataLad container name
+    container-digest:  string                   # image digest ("sha256:<64-hex>"); prefer oci-manifest-digest or sif-sha256 when disambiguating
+    oci-manifest-digest: sha256                 # OCI registry manifest digest ("sha256:<64-hex>"); distinct from a local .sif file hash
+    sif-sha256:        sha256                   # raw SHA-256 of an Apptainer/Singularity .sif image file (e.g. ReproNim/containers)
+    workflow-definition-sha: sha256             # SHA-256 of the workflow/script file bytes (matches run-record.workflow-definition-sha)
+    code-commit:       string                   # 40-hex Git commit OID of the repository holding the workflow/script
     # v0.6 method-registry affordance: a method is a reusable f(x); its SEMANTIC
     # pattern can outlive one project's graph. `registry-ref` is a cross-project
     # namespaced id naming the canonical pattern this method implements (e.g.
@@ -566,10 +583,13 @@ run-record:
     outputs:           [list-of-output-pins]     # see header; bind derivative node-ids + expected hash
   optional:
     experiment:        string                   # experiment node-id (auto-compiled to supports-experiment edge)
-    container-image:   string                   # registered DataLad container name
-    container-digest:  string                   # raw SHA-256 of registered local image file; runner checks bytes
+    container-image:   string                   # registered DataLad container name (for containers-run) or OCI image ref (for worker)
+    container-digest:  string                   # SHA-256 of local .sif image bytes (DataLad) or OCI manifest digest; never equate the two
+    oci-manifest-digest: sha256                 # OCI registry manifest digest ("sha256:<64-hex>") when executed via Docker/Podman
+    sif-sha256:        sha256                   # raw SHA-256 of local Apptainer/Singularity .sif image bytes when executed via DataLad/ReproNim
     workflow-script:   string                   # relative script entrypoint path, if applicable
-    workflow-definition-sha: string             # SHA-256 of the workflow script
+    workflow-definition-sha: sha256             # SHA-256 of the workflow/script file bytes
+    code-commit:       string                   # 40-hex Git commit OID of the repository holding workflow-script
     parameters:        map
     parameters-hash:   sha256
     reproduction-tolerance:  map                 # numeric tier: {default:{rel,abs}, quantities:{<name>:{rel,abs}}}
