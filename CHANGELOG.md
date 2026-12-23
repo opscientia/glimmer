@@ -18,6 +18,7 @@ All notable changes to Glimmer (`glimmer-rokb`) are documented in this file.
 - **Containers from subdatasets:** `glimmer run --container-name <subdataset>/<name>` runs images registered in a DataLad subdataset such as ReproNim/containers, and records the image's SHA-256 so `glimmer rerun` can check it (#34).
 - **`glimmer run --duct`** records time and memory for native runs with con/duct (#34).
 - **Archive imports keep paper and code links** from OpenNeuro and DANDI, with DANDI's stated relation, under `metrics.related_publications` and `metrics.related_code`.
+- **`glimmer stamped <rokb>`** looks for evidence of the 20 STAMPED principles, suggests next steps, and lists what needs a person to judge. The agent skill explains how to use it (#33).
 - **`glimmer doctor` lists results with no run-record**, also under `run-coverage` in `--json`. This is advice and never fails the audit (#39).
 - `docs/stamped.md` maps Glimmer to the STAMPED principles, including the gaps (#33).
 
