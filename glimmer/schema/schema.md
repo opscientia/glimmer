@@ -317,17 +317,6 @@ Canonical edges:
 Required fields:
 - `program-kind` — one of `study`, `cohort`, `subproject`, `initiative`, `consortium`
 
-Optional field `stamped` — evidence for each [STAMPED](../../docs/stamped.md) reproducibility requirement, written by `glimmer stamped --write`. `status` is what the tool found. `judgment` is a person's decision, needs `judged-by`, and is kept when the check is refreshed.
-
-```yaml
-stamped:
-  principles-version: 0.3.0
-  checked-at: '2026-12-21T18:00:00Z'
-  must-open: [S2, T3, D1]
-  P2: {status: found, evidence: 4 of 4 runs name their container and its hash}
-  M3: {status: review, evidence: needs a person to judge, judgment: met, judged-by: persona-lead, judged-on: '2026-12-21'}
-```
-
 Worked example — the **CLAD** subproject is part of the **ADS** study (separate graphs), and a node it inherits from the parent points back to the ADS-canonical id:
 
 ```yaml
@@ -427,7 +416,7 @@ Attribution **as an edge**: who (or what) contributed to this node, and in what 
 ```yaml
 edges:
   - {type: contributed-by, target: "0000-0002-1825-0097", role: pi,       name: "Ashley VanMeter"}
-  - {type: contributed-by, target: "se394@georgetown.edu", role: analyzed, name: "Shady El Damaty"}
+  - {type: contributed-by, target: "researcher@example.org", role: analyzed, name: "Example Researcher"}
 ```
 
 Suggested roles: `pi`, `scanned`, `qc`, `coded`, `analyzed`, `drafted`, `funded`. The **who-did-what attribution layer** is derived by aggregating `contributed-by` edges across the whole graph (group by target). Because the target is out-of-graph, the validator does not require it to appear in the index.

@@ -35,6 +35,14 @@ class ContainerLookup(unittest.TestCase):
         self.assertEqual(found.name, "bids-mriqc--26.1.1.sif")
         self.assertFalse(found.is_file())
 
+    def test_rejects_links_that_leave_the_dataset(self):
+        self.config('[datalad "containers.x"]\n\timage = images/x.sif\n')
+        (self.root / "secret.txt").write_text("s")
+        (self.sub / "images" / "x.sif").symlink_to(self.root / "secret.txt")
+        for name in ("code/containers/x", "/code/containers/x"):
+            with self.subTest(name), self.assertRaises(LookupError):
+                registered_image(self.root, name)
+
     def test_rejects_unknown_ambiguous_and_escaping_entries(self):
         self.config('[datalad "containers.two"]\n\timage = images/a.sif\n\timage = images/b.sif\n'
                     '[datalad "containers.out"]\n\timage = ../../../x.sif\n')
@@ -81,6 +89,10 @@ class ArchiveLinks(unittest.TestCase):
             {"doi": "10.1101/2024.11.06.622308", "relation": "Cites"}])
         self.assertEqual(links["related_code"], [{"url": "https://github.com/lab/map", "relation": "IsSupplementTo"}])
 
+    def test_page_suffixes_are_not_part_of_a_doi(self):
+        for url in ("10.3389/fninf.2020.00001/full", "10.3389/fninf.2020.00001?download=true", "10.3389/fninf.2020.00001.pdf"):
+            self.assertEqual(_dandi_links([{"url": "https://x.org/" + url}], "")["related_publications"][0]["doi"], "10.3389/fninf.2020.00001")
+
     def test_missing_fields_give_empty_lists(self):
         empty = {"related_publications": [], "related_code": []}
         self.assertEqual(_openneuro_links({}, ""), empty)
@@ -89,7 +101,7 @@ class ArchiveLinks(unittest.TestCase):
 
 class Licenses(unittest.TestCase):
     def test_known_licenses_become_spdx(self):
-        for stated, spdx in (("CC0", "CC0-1.0"), ("CC BY 4.0", "CC-BY-4.0"), ("spdx:CC-BY-NC-4.0", "CC-BY-NC-4.0"), ("PDDL", "PDDL-1.0")):
+        for stated, spdx in (("CC0", "CC0-1.0"), ("CC BY 4.0", "CC-BY-4.0"), ("spdx:CC-BY-NC-4.0", "CC-BY-NC-4.0"), ("PDDL", "PDDL-1.0"), ("mit", "MIT")):
             with self.subTest(stated):
                 self.assertEqual(_license_fields([stated]), {
                     "license": spdx, "license_status": "recognized", "license_url": f"https://spdx.org/licenses/{spdx}.html"})
@@ -145,6 +157,16 @@ class AnnexedOutputs(unittest.TestCase):
 
         def rerun():
             return run_node(rokb, "run-x", mode="reproduce", offline=True, no_container=True, run_root=root)
+
+        # A plain file with the same bytes must not replace the git-annex link.
+        link = os.readlink(root / "out" / "a.bin")
+        def write_plain(*_args, **_kwargs):
+            for name in ("a.bin", "b.bin"):
+                (root / "out" / name).write_text("first")
+            return 0, "host", ""
+        with patch.object(runner, "execute", side_effect=write_plain):
+            self.assertEqual(rerun().verdict, "verified")
+        self.assertEqual(os.readlink(root / "out" / "a.bin"), link)
 
         same = rerun()
         self.assertEqual(same.verdict, "verified", same.notes)

@@ -18,15 +18,18 @@ All notable changes to Glimmer (`glimmer-rokb`) are documented in this file.
 - **Containers from subdatasets:** `glimmer run --container-name <subdataset>/<name>` runs images registered in a DataLad subdataset such as ReproNim/containers, and records the image's SHA-256 so `glimmer rerun` can check it (#34).
 - **`glimmer run --duct`** records time and memory for native runs with con/duct (#34).
 - **Archive imports keep paper and code links** from OpenNeuro and DANDI, with DANDI's stated relation, under `metrics.related_publications` and `metrics.related_code`.
-- **`glimmer stamped <rokb>`** looks for evidence of the 20 STAMPED principles, suggests next steps, and lists what needs a person to judge. `--write` stores each requirement as a field on the `program` node, keeping people's judgments apart from the automatic check. The agent skill explains how to use it (#33).
+- **Runs that overlap in one project now wait their turn.** Before, DataLad could drop a run's record and Glimmer would store another run's commit. To work in parallel, give each agent its own clone.
+- **`glimmer stamped <rokb>`** looks for evidence of the 20 STAMPED principles, suggests next steps, and lists what needs a person to judge. The agent skill explains how to use it (#33).
 - **`glimmer doctor` lists results with no run-record**, also under `run-coverage` in `--json`. This is advice and never fails the audit (#39).
 - `docs/stamped.md` maps Glimmer to the STAMPED principles, including the gaps (#33).
 
 ### Changed
-- **`glimmer worker` now verifies its input data instead of repeating the job's hash.** Register local data with `glimmer worker join --dataset ID=PATH`. The worker hashes the directory, refuses a mismatch, un-fetched git-annex files or an unregistered dataset, and mounts it read-only at `/data`. Previously the signed receipt copied `input_dataset_hash` from the job. **Workers must register their datasets before they can accept jobs that pin data.**
+- **`glimmer worker` refuses jobs that pin a dataset.** It used to sign the job's data hash without checking any data. Jobs with no pinned data still run.
 
 ### Fixed
-- Archive imports filled in a license when the archive stated none (`CC0` for OpenNeuro, `CC-BY-4.0` for DANDI). They now record it as missing, and store known licenses as SPDX identifiers (#38).
+- Archive imports filled in a license when the archive stated none (`CC0` for OpenNeuro, `CC-BY-4.0` for DANDI). They now record it as missing, and store known licenses as SPDX identifiers (#38). **Import such datasets again to remove an invented license.**
+- `glimmer run` linked new runs and results to the first study in the graph instead of the experiment's own study. **In graphs with several studies, check the `in-program` links on existing runs.**
+- Reusing a run ID kept the script hash and DataLad commit of an earlier attempt.
 - `glimmer run` recorded git-annex's internal object path, twice, for any output that git-annex stored, and `glimmer rerun` then refused the record. Outputs and scripts now keep their own paths. **Run-records whose `output-path` starts with `.git/annex/objects` should be made again.**
 - `glimmer run` recorded `pinned: true` for DataLad runs with no container. It now means a container image was hashed.
 - `glimmer run` stops before executing when the graph's files are locked by git-annex, instead of failing afterwards.

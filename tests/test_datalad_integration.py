@@ -185,7 +185,8 @@ class TestDataLadIntegration(unittest.TestCase):
 
                 with (
                     patch("glimmer.tools.run.subprocess.run", side_effect=_fake_subprocess_run),
-                    patch("glimmer.tools.run._git_head_sha", return_value=fake_commit),
+                    patch("glimmer.tools.run._git_head_sha", side_effect=["b" * 40, *[fake_commit] * 9]),
+                    patch("glimmer.tools.run._git_parent_sha", return_value="b" * 40),
                     patch("glimmer.tools.run._is_git_regular_blob", return_value=False),
                 ):
                     res = capture_command_run(

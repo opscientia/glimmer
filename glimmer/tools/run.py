@@ -15,14 +15,21 @@ supported formats, migration requirements and untested integration boundaries.
 import sys, os, json, hashlib, argparse, shutil, subprocess, xml.dom.minidom
 import io, math, re, shlex, tempfile
 from datetime import datetime, timezone
+from contextlib import contextmanager
 from dataclasses import dataclass, field, asdict
+from functools import wraps
 from pathlib import Path
 
 import yaml
 
 from glimmer.tools.containers import registered_image
 
-RUNNER_VERSION = "glimmer-run 0.9.0-datalad"
+try:
+    import fcntl
+except ImportError:  # Windows has no flock
+    fcntl = None
+
+RUNNER_VERSION = "glimmer-run 0.9.1"
 SUCCESS = {"executed", "verified", "normalized-match", "reproduced-within-tolerance", "structurally-valid", "checks-passed"}
 _ANNEX_KEY_RE = re.compile(r"((SHA256|MD5)(E?)-s([0-9]+)--([0-9a-fA-F]+)[^\s/]*)")
 
@@ -58,6 +65,11 @@ def parse_annex_key(path) -> dict | None:
         "size": int(size_s),
         "digest": digest.lower(),
     }
+
+
+def _git_parent_sha(repo: Path) -> str | None:
+    rc = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD^"], capture_output=True, text=True)
+    return rc.stdout.strip() if rc.returncode == 0 else None
 
 
 def _git_head_sha(repo_dir: Path) -> str | None:
@@ -573,6 +585,55 @@ def verify_structural(run_fm, graph, run_root=None):
     return result
 
 
+@contextmanager
+def _project_lock(root: Path):
+    """Let one run at a time use a project folder (the whole Git repository, if there is one).
+
+    Runs that overlap commit each other's outputs, and DataLad then loses run records.
+    The lock ends with the process. Agents that need to work in parallel need separate clones.
+    """
+    held = os.environ.get("GLIMMER_RUN_LOCK", "")
+    nested = held.endswith(f":{root}") and held != f"{os.getpid()}:{root}"
+    if fcntl is None or nested:  # nested: a run whose own command calls Glimmer must not wait for itself
+        yield
+        return
+    fd = os.open(root, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"glimmer: waiting for another run in {root}", file=sys.stderr, flush=True)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        inherited = os.environ.get("GLIMMER_RUN_LOCK")  # read only now: another thread may have just cleared it
+        os.environ["GLIMMER_RUN_LOCK"] = f"{os.getpid()}:{root}"
+        try:
+            yield
+        finally:
+            os.environ.pop("GLIMMER_RUN_LOCK", None)
+            if inherited:
+                os.environ["GLIMMER_RUN_LOCK"] = inherited
+    finally:
+        os.close(fd)
+
+
+def _one_run_at_a_time(root_arg):
+    """Hold the project lock for the whole call, from reading the graph to writing it."""
+    def wrap(fn):
+        @wraps(fn)
+        def locked(rokb, *args, **kwargs):
+            from glimmer.tools.sync import _project_root_for
+            graph = Path(rokb).resolve() if rokb else _autodetect_rokb(Path.cwd()).resolve()
+            root = Path(kwargs[root_arg]).resolve() if kwargs.get(root_arg) else _project_root_for(graph)
+            top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+            root = Path(top.stdout.strip()).resolve() if top.returncode == 0 else root
+            if not root.is_dir():
+                return fn(rokb, *args, **kwargs)
+            with _project_lock(root):
+                return fn(rokb, *args, **kwargs)
+        return locked
+    return wrap
+
+
 def project_root(rokb, explicit=None):
     if explicit is not None:
         return Path(explicit).resolve()
@@ -586,6 +647,7 @@ def _tier(fm, pin):
     return pin.get("tier", default[fm["provenance-mode"]])
 
 
+@_one_run_at_a_time("run_root")
 def run_node(rokb, node_id, *, mode="run", offline=False, no_container=False, no_gate=False, graph=None, run_root=None):
     """Execute a trusted local run-record; never treat missing checks as success."""
     v = RunVerdict(node=node_id, mode=mode)
@@ -628,8 +690,10 @@ def _run_node(rokb, node_id, v, *, mode, offline, no_container, no_gate, graph, 
         v.verdict = "inputs-unavailable" if any(not p.get("available") for p in v.inputs) else "gate-failed"
         v.notes = "input availability, content pin or declared standard failed"
         return v
-    input_paths = {Path(i["path"]).resolve() for i in v.inputs}
-    if input_paths.intersection(p.resolve() for p in paths):
+    # Compare names, since git-annex stores equal inputs and outputs as one object
+    input_paths = {_locate(Path(run_root) / p["path"]) if p.get("path") else Path(i["path"])
+                   for p, i in zip(fm["inputs"], v.inputs)}
+    if input_paths.intersection(paths):
         raise ValueError("outputs must not overwrite pinned inputs")
     before = {p: p.stat() if p.exists() else None for p in paths}
     # Supply resolved explicit inputs to DataLad, including pins whose path is on the node.
@@ -648,6 +712,11 @@ def _run_node(rokb, node_id, v, *, mode, offline, no_container, no_gate, graph, 
             if not os.path.lexists(p):
                 not_written.append(p)
                 p.parent.mkdir(parents=True, exist_ok=True)
+                p.symlink_to(target)
+            elif not p.is_symlink() and p.is_file() and (p.parent / target).is_file() \
+                    and sha256_file(p) == sha256_file((p.parent / target).resolve()):
+                # Same bytes written outside DataLad: put the link back so the dataset stays clean
+                p.unlink()
                 p.symlink_to(target)
     v.environment = {"container-digest": fm.get("container-digest"), "resolved-via": via,
                      "pinned": not no_container and v.exit_code == 0, "standards-bypassed": no_gate}
@@ -890,6 +959,7 @@ def _duct_summary(info_path: Path) -> dict:
     return {"collector": "con/duct", "collector-version": info.get("duct_version"), "log-schema": info.get("schema_version"), **kept}
 
 
+@_one_run_at_a_time("explicit_run_root")
 def capture_command_run(
     rokb: Path | None,
     *,
@@ -956,6 +1026,11 @@ def capture_command_run(
         use_datalad = False
     repo_head_before = _git_head_sha(workdir) if is_datalad_ds else None
     container_image = registered_image(workdir, container_name) if container_name else None
+    if container_image and container_image.is_dir():
+        raise ValueError(
+            f"container `{container_name}` is stored as a folder, which Glimmer cannot hash yet. Nothing was run. "
+            "Register a single-file image (.sif or .simg) instead."
+        )
     if duct and use_datalad:
         raise ValueError("--duct measures native runs only; add --backend native")
     if duct and not shutil.which("duct"):
@@ -964,15 +1039,12 @@ def capture_command_run(
     # Index all current sidecars on disk
     by_id: dict[str, tuple[Path, dict, str]] = {}
     by_rel_path: dict[str, str] = {}
-    program_id: str | None = None
     for p in iter_sidecar_paths(rokb_dir):
         fm, body = read_sidecar(p)
         nid = fm.get("id")
         if not nid:
             continue
         by_id[nid] = (p, fm, body)
-        if fm.get("type") == "program" and program_id is None:
-            program_id = nid
         for pkey in ("output-path", "datalad-relative-path"):
             if isinstance(fm.get(pkey), str) and fm[pkey].strip():
                 by_rel_path[Path(fm[pkey].strip()).as_posix()] = nid
@@ -983,12 +1055,25 @@ def capture_command_run(
         raise KeyError(f"Experiment `{experiment_id}` not found in {rokb_dir}.{hint}")
 
     exp_path, exp_fm, exp_body = by_id[experiment_id]
-    if parse_annex_key(exp_path):
+    locked = next((p for p in [rokb_dir / "_glimmer-index.json", *(v[0] for v in by_id.values())]
+                   if p.is_symlink() and "annex/objects" in os.readlink(p)), None)
+    if locked:
         raise RuntimeError(
-            f"`{exp_path}` is a locked git-annex file, so Glimmer cannot update the graph. Nothing was run. "
+            f"`{locked}` is a locked git-annex file, so Glimmer cannot update the graph. Nothing was run. "
             "Keep text in Git: `datalad run-procedure cfg_text2git`, then `git annex unannex <graph dir>` and `datalad save`."
         )
     now_iso = _utc_now_iso()
+
+    # New nodes join the experiment's own study, never just the first one in the graph.
+    programs = {n for n, v in by_id.items() if v[1].get("type") == "program"}
+    member_of = {e.get("target") for e in exp_fm.get("edges") or [] if isinstance(e, dict) and e.get("type") == "in-program"} & programs
+    member_of |= {p for p in programs for e in by_id[p][1].get("edges") or []
+                  if isinstance(e, dict) and e.get("type") == "includes-experiment" and e.get("target") == experiment_id}
+    if not member_of and len(programs) == 1:
+        member_of = programs
+    if not member_of and programs:
+        print(f"warning: `{experiment_id}` is not linked to a program, so this run will not be either", file=sys.stderr)
+    program_edges = [{"type": "in-program", "target": p} for p in sorted(member_of)]
 
     # Detect workflow script in command_argv
     script_path: Path | None = None
@@ -1034,7 +1119,7 @@ def capture_command_run(
             "modified": now_iso,
             "tool": tool_name,
             "version": py_ver if "python" in tool_name.lower() else "1.0",
-            "edges": [{"type": "in-program", "target": program_id}] if program_id else [],
+            "edges": [dict(e) for e in program_edges],
         }
         if script_sha_hex:
             m_fm["workflow-definition-sha"] = script_sha_hex
@@ -1085,7 +1170,7 @@ def capture_command_run(
                     "modified": now_iso,
                     "datalad-relative-path": rel,
                     "edges": (
-                        ([{"type": "in-program", "target": program_id}] if program_id else [])
+                        [dict(e) for e in program_edges]
                         + [{"type": "produced-by", "target": resolved_method_id}]
                     ),
                     "provenance-hash": compute_body_hash(d_body),
@@ -1193,7 +1278,12 @@ def capture_command_run(
             sys.stderr.write(proc.stderr)
         if proc.returncode != 0:
             raise RuntimeError(f"DataLad execution failed with exit code {proc.returncode}: {shlex.join(exec_argv)}")
-        datalad_run_commit = _git_head_sha(workdir)
+        head_after = _git_head_sha(workdir)
+        # DataLad makes no commit when nothing changed; an unchanged HEAD is someone else's commit.
+        datalad_run_commit = head_after if head_after != repo_head_before else None
+        if datalad_run_commit and repo_head_before and _git_parent_sha(workdir) != repo_head_before:
+            print("glimmer: something else committed during this run, so its DataLad commit is not recorded", file=sys.stderr)
+            datalad_run_commit = None
         prov_engine = "datalad-containers-run" if container_name else "datalad-run"
         if container_image:
             if not container_image.is_file():
@@ -1299,7 +1389,7 @@ def capture_command_run(
                 "output-hash": raw_h,
                 "produced-by": resolved_method_id,
                 "experiment": experiment_id,
-                "edges": [{"type": "in-program", "target": program_id}] if program_id else [],
+                "edges": [dict(e) for e in program_edges],
                 "provenance-hash": compute_body_hash(d_body),
             }
             _write_md_sidecar(d_path, d_fm, d_body)
@@ -1358,7 +1448,7 @@ def capture_command_run(
             "type": "run-record",
             "name": run_name or f"Run {artifact_short} for {experiment_id}",
             "created": now_iso,
-            "edges": [{"type": "in-program", "target": program_id}] if program_id else [],
+            "edges": [dict(e) for e in program_edges],
         }
         rr_body = (
             f"\n# {rr_fm['name']}\n\n"
@@ -1385,16 +1475,12 @@ def capture_command_run(
     rr_fm["method"] = resolved_method_id
     rr_fm["experiment"] = experiment_id
     rr_fm["command"] = cmd_str
-    if script_rel:
-        rr_fm["workflow-script"] = script_rel
-    if script_sha_hex:
-        rr_fm["workflow-definition-sha"] = script_sha_hex
     rr_fm["provenance-mode"] = provenance_mode
     rr_fm["provenance-engine"] = prov_engine
-    if datalad_run_commit:
-        rr_fm["datalad-run-commit"] = datalad_run_commit
-    # Describe only this run: drop an earlier attempt's image if this one had none
-    for key, value in (("container-image", container_name), ("container-digest", container_digest)):
+    # Describe only this run: drop anything an earlier attempt had and this one does not
+    for key, value in (("workflow-script", script_rel), ("workflow-definition-sha", script_sha_hex),
+                       ("datalad-run-commit", datalad_run_commit),
+                       ("container-image", container_name), ("container-digest", container_digest)):
         if value:
             rr_fm[key] = value
         else:

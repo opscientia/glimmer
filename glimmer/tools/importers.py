@@ -162,7 +162,7 @@ _CODE_RE = re.compile(r"https?://(?:www\.)?(?:github|gitlab)\.com/[\w.-]+/[\w.-]
 def _dois(text: str) -> list[str]:
     found = []
     for raw in _DOI_RE.findall(text):
-        doi = raw.rstrip(".:")
+        doi = re.sub(r"(?:[?#].*|[/.](?:full|abstract|pdf|full-text)(?:\.pdf)?/?)$", "", raw, flags=re.I).rstrip(".:/")
         while doi.endswith((")", "]", "}")) and doi.count("([{"[")]}".index(doi[-1])]) < doi.count(doi[-1]):
             doi = doi[:-1].rstrip(".:")
         # bioRxiv/medRxiv URLs append a version that is not part of the DOI
@@ -176,7 +176,9 @@ def _repos(text: str) -> list[str]:
 
 
 _CC_LICENSE_RE = re.compile(r"CC[ -]BY(?:-NC)?(?:-SA|-ND)?[ -][1-4]\.0", re.I)
-_SPDX_ALIASES = {"cc0": "CC0-1.0", "cc0-1.0": "CC0-1.0", "cc0 1.0": "CC0-1.0", "pddl": "PDDL-1.0", "pddl-1.0": "PDDL-1.0"}
+_SPDX_ALIASES = {"cc0": "CC0-1.0", "cc0-1.0": "CC0-1.0", "cc0 1.0": "CC0-1.0", "pddl": "PDDL-1.0", "pddl-1.0": "PDDL-1.0", "cc0 1.0 universal": "CC0-1.0"}
+_SPDX_ALIASES |= {i.lower(): i for i in ("MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ODbL-1.0", "ODC-By-1.0",
+                                         "MPL-2.0", "GPL-2.0-only", "GPL-3.0-only", "GPL-3.0-or-later", "LGPL-3.0-only")}
 
 
 def _license_fields(stated: list[str]) -> dict[str, Any]:

@@ -18,7 +18,9 @@ python examples/synthetic-provenance/smoke.py
 The installed CLI smoke test builds the entire graph from committed
 `graph-template.json` and `inputs/`, runs three numeric/hash examples, pins their
 observed products for the summary stage, runs the summary, and checks rejection
-of malformed input and implicit host fallback. No pre-existing `rokb/` or cached
+of malformed input and implicit host fallback. It then runs `glimmer sync`, because
+runs change the records, and confirms that the strict audit finds only the two
+advisory warnings below. No pre-existing `rokb/` or cached
 outputs are required. It reports two normalized matches, one numeric-tolerance
 pass and one structural pass. These are distinct guarantees, not “100% scientific
 reproducibility.” Validation has two advisory warnings for input datasets without

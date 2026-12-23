@@ -35,7 +35,7 @@ from glimmer.tools.validate import iter_sidecar_paths, read_sidecar
 OPENALEX_API = "https://api.openalex.org/works"
 CROSSREF_API = "https://api.crossref.org/works"
 ARXIV_API = "https://export.arxiv.org/api/query"
-USER_AGENT = "glimmer-rokb/0.9.1 (mailto:se394@georgetown.edu; +https://github.com/opscientia/glimmer)"
+USER_AGENT = "glimmer-rokb/0.9.1 (+https://github.com/opscientia/glimmer)"
 
 try:
     from scipy import stats as _scipy_stats  # type: ignore

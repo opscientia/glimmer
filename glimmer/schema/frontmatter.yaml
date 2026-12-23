@@ -522,12 +522,6 @@ program:
     start-date:        date
     end-date:          date
     outcome-measure:   string                   # the program's primary outcome(s), free text
-    # STAMPED reproducibility evidence, one entry per requirement. Written by `glimmer stamped --write`.
-    #   {principles-version, checked-at, checked-commit, must-open: [codes],
-    #    S1: {status: found|partial|missing|review, evidence,
-    #         judgment: met|not-met|not-applicable, judged-by, judged-on, judgment-note}, … D3: {…}}
-    # `status` is what the tool found; `judgment` is a person's decision and is kept on refresh.
-    stamped:           map
   edges-allowed:
     - part-of             # → program (subproject nesting within a parent program, same graph)
     - led-by              # → persona (PI / study director)
