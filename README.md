@@ -27,7 +27,7 @@ pip install glimmer-rokb
 glimmer init research-program --ci
 glimmer install-skill --project .
 
-# Author an experiment, run a zero-YAML analysis, sync, and run the 7-invariant doctor
+# Author an experiment, run a zero-YAML analysis, sync, and run the 9-invariant doctor
 glimmer add research-program --type experiment --name "Threshold adaptation benchmark"
 glimmer run research-program --experiment exp-threshold-adaptation-benchmark -- python analysis/run_model.py
 glimmer sync research-program
@@ -56,12 +56,18 @@ python -m unittest discover -s tests -v
 
 ---
 
+## Contributing
+
+Questions, bug reports, related tools and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
 ## Key capabilities
 
 - **Live query & BM25 retrieval CLI (`glimmer summary`, `query`, `neighbors`, `search`)**: Metadata-only by default (`--no-body`) so high-degree hubs never overflow LLM context windows, paired with a zero-dependency Okapi `Bm25Retriever` (`glimmer/tools/retrieval.py`). Works over live Markdown RO-KBs and compiled `graph.json` workspace editions (`--graph`).
 - **Self-navigable `_glimmer-index.json`**: Backwards-compatible superset of `{id, type, path}` adding `name`, `status`, `subtype`, `claim-kind`, `role`, `modified`, `provenance-hash`, 1-line `summary`, compact `edges`, and `root-node` / `entrypoints`.
 - **Clean separation of external literature vs. study outputs**: Typed `reference` nodes for cited prior work alongside `role: external-reference | project-output` on `publication` and epistemic stance edges (`supports`, `challenges`, `contradicts`, `overlaps-with`, `extends`, `superseded-by`, `cites-concept`).
-- **Executable provenance & zero-YAML capture (`glimmer run` / `glimmer rerun` / `glimmer doctor`)**: Run `glimmer run <rokb> --experiment <id> -- <command>` to hash scripts, inputs (`sha256`, git-annex, or git commit pins), and outputs automatically into canonical `run-record` and `derivative` nodes with dated `attempts` receipts, then enforce all 7 epistemic and cryptographic invariants via `glimmer doctor --strict`. Start with [`docs/proactive-provenance.md`](docs/proactive-provenance.md) and [`examples/synthetic-provenance/`](examples/synthetic-provenance/).
+- **Executable provenance & zero-YAML capture (`glimmer run` / `glimmer rerun` / `glimmer doctor`)**: Run `glimmer run <rokb> --experiment <id> -- <command>` to hash scripts, inputs (`sha256`, git-annex, or git commit pins), and outputs automatically into canonical `run-record` and `derivative` nodes with dated `attempts` receipts, then enforce all 9 epistemic and cryptographic invariants via `glimmer doctor --strict`. Start with [`docs/proactive-provenance.md`](docs/proactive-provenance.md) and [`examples/synthetic-provenance/`](examples/synthetic-provenance/).
 - **Containerized DataLad & git-annex qualification**: [`examples/container-provenance/`](examples/container-provenance/) exercises the CLI with real DataLad, git-annex, and Docker in a disposable Linux environment.
 
 ---
@@ -77,13 +83,13 @@ python -m unittest discover -s tests -v
 ```text
 glimmer/
 ├── schema/
-│   ├── schema.md            # RO-KB specification (14 entity types, edge taxonomy, enriched index)
+│   ├── schema.md            # RO-KB specification (15 entity types, edge taxonomy, enriched index)
 │   ├── frontmatter.yaml     # Machine-readable validator contract
-│   └── glimmer-version      # Schema major.minor version (0.8.0)
+│   └── glimmer-version      # Schema major.minor version
 └── tools/
     ├── cli.py               # Unified `glimmer` CLI entrypoint
     ├── validate.py          # Schema validator (core + domain profiles + agent protocol)
-    ├── doctor.py            # `glimmer doctor` (7-invariant epistemic + SHA-256 + PII audit)
+    ├── doctor.py            # `glimmer doctor` (9-invariant epistemic + SHA-256 + PII audit)
     ├── query.py             # `glimmer summary` / `query` / `neighbors` / `search`
     ├── retrieval.py         # LiteratureRetriever Protocol + stdlib Bm25Retriever
     ├── sync.py              # `glimmer init` / `add` / `sync` / `status` / `hash` / `amend`

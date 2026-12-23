@@ -1,0 +1,29 @@
+suite_id: suite1_file_drawer
+suite_title: "Suite 1: File-Drawer & Null-Result Memory Ablation"
+world:
+  world_id: synth-neurodev-v1
+  seed: 2027
+  n_subjects: 180
+simulation:
+  n_agents: 10
+  n_rounds: 3
+budget:
+  per_run_cap_usd: 25.0
+  global_cap_usd: 300.0
+arms:
+  - arm_id: living_graph
+    label: "Living Graph (Retains Nulls & Dead Ends)"
+    substrate_mode: glimmer
+    retain_nulls: true
+    retain_dead_ends: true
+    require_replay_gate: true
+    seed_initial_dead_end: true
+    cohort_mode: diverse
+  - arm_id: file_drawer_control
+    label: "Publication-Bias Control (q < 0.05 Only)"
+    substrate_mode: glimmer
+    retain_nulls: false
+    retain_dead_ends: false
+    require_replay_gate: true
+    seed_initial_dead_end: true
+    cohort_mode: diverse

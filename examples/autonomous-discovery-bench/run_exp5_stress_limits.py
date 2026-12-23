@@ -26,6 +26,7 @@ breaking points across live Google Gemini 3 Flash (`gemini-3-flash-preview` via 
 from __future__ import annotations
 
 import json
+import os
 import math
 from pathlib import Path
 import random
@@ -51,7 +52,7 @@ from glimmer.tools.sync import (  # noqa: E402
 from glimmer.tools.validate import iter_sidecar_paths, read_sidecar  # noqa: E402
 import run_autonomous_discovery_bench as base_bench  # noqa: E402
 
-COMMONS_ROKB = Path("/Users/shady/open-neural-commons-glimmer/research-program")
+COMMONS_ROKB = Path(os.environ.get("NEURAL_COMMONS_ROKB") or Path.home() / "open-neural-commons-glimmer/research-program")
 OUT_DIR = BENCH_DIR / "results"
 CACHE_PATH = OUT_DIR / "_exp5_call_cache.json"
 

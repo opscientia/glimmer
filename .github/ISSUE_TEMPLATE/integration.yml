@@ -1,0 +1,12 @@
+name: Integration or related work
+description: A tool, standard or paper Glimmer should work with or learn from
+labels: [enhancement]
+body:
+  - type: input
+    attributes:
+      label: "Link"
+    validations: {required: true}
+  - type: textarea
+    attributes:
+      label: "Why does it matter here?"
+      description: "One sentence is enough."

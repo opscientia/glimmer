@@ -44,7 +44,7 @@ from glimmer.tools.sync import init_rokb, sync_rokb
 DB_ROOT = REPO_ROOT / "benchmarks" / "discoverybench" / "discoverybench" / "real" / "train"
 OUT_DIR = Path(__file__).resolve().parent / "results"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
-TRIAL_PY = "/Users/shady/glimmer/.trial-venv/bin/python"
+TRIAL_PY = os.environ.get("TRIAL_PY") or sys.executable
 
 LOCK = threading.Lock()
 SPEND_USD = 0.0
@@ -112,7 +112,7 @@ def call_claude_judge(system_prompt: str, user_prompt: str) -> dict[str, Any]:
     """Independent cross-vendor judge (Anthropic Claude Sonnet via CLI) so generator != grader."""
     rc = subprocess.run(
         [
-            "/Users/shady/.local/bin/claude",
+            shutil.which("claude") or "claude",
             "-p",
             user_prompt,
             "--model",

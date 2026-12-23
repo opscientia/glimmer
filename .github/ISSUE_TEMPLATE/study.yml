@@ -1,0 +1,14 @@
+name: I tried Glimmer on a study
+description: Tell us what worked and what did not
+body:
+  - type: textarea
+    attributes:
+      label: "What did you try?"
+      description: "Public links are helpful. Do not include private data."
+    validations: {required: true}
+  - type: textarea
+    attributes:
+      label: "Where did you get stuck?"
+  - type: input
+    attributes:
+      label: "How did you hear about Glimmer?"

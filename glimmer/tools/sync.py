@@ -670,7 +670,7 @@ def init_rokb(
             "          python-version: '3.12'\n"
             "      - name: Install glimmer-rokb\n"
             "        run: python -m pip install glimmer-rokb\n"
-            "      - name: Check sync & 7-invariant graph doctor\n"
+            "      - name: Check sync & 9-invariant graph doctor\n"
             f"        run: |\n"
             f"          glimmer sync {rel_rokb} --check\n"
             f"          glimmer doctor {rel_rokb} --strict\n",

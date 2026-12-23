@@ -43,6 +43,8 @@ jobs:
                   assert (root / rel).exists(), f"Broken relative link in README.md: {rel}"
           print(f"Hygiene OK: glimmer-rokb={pkg_ver}, schema={schema_ver}")
           PY
+      - name: Audit the committed example graph
+        run: glimmer doctor examples/retrieval-adapter/rokb --strict
       - name: Run installed CLI and Agent Skill outside the source checkout
         if: matrix.python != '3.10'
         run: |

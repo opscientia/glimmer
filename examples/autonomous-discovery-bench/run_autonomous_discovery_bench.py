@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import math
 import os
 from pathlib import Path
@@ -44,8 +45,8 @@ from glimmer.tools.sync import (  # noqa: E402
 )
 from glimmer.tools.validate import read_sidecar  # noqa: E402
 
-COMMONS_ROKB = Path("/Users/shady/open-neural-commons-glimmer/research-program")
-PROV_DIR = Path("/Users/shady/handoffs/2026-12-07-ads-ohbm-nda/provenance_jsons")
+COMMONS_ROKB = Path(os.environ.get("NEURAL_COMMONS_ROKB") or Path.home() / "open-neural-commons-glimmer/research-program")
+PROV_DIR = Path(os.environ.get("ADS_PROVENANCE_DIR") or Path.home() / "handoffs/2026-12-07-ads-ohbm-nda/provenance_jsons")
 OUT_DIR = Path(__file__).resolve().parent / "results"
 
 HARD_BUDGET_CAP_USD = 12.00
@@ -114,7 +115,7 @@ def call_frontier_llm(vendor: str, system_prompt: str, user_prompt: str, *, max_
         full_prompt = f"{user_prompt}"
         rc = subprocess.run(
             [
-                "/Users/shady/.local/bin/claude",
+                shutil.which("claude") or "claude",
                 "-p",
                 full_prompt,
                 "--model",

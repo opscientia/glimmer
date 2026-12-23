@@ -13,8 +13,8 @@ rationale and a fork-side agentic-rag/Haystack backend example.
 
 ```bash
 cd examples/retrieval-adapter
-python demo.py                                # builds rokb/ (gitignored)
-python ../../glimmer/tools/validate.py rokb/  # 0 errors
+python demo.py                                # rebuilds rokb/ (committed)
+glimmer doctor rokb/ --strict                 # 9/9 checks pass
 ```
 
 Expected: BM25 ranks the two on-topic publications above the unrelated control

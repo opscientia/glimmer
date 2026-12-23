@@ -4,6 +4,16 @@
 *Opscientia Labs / Glimmer Project*  
 *Draft Manuscript — Glimmer v0.9.1 (Target: NeurIPS / ICLR AI-for-Science Track)*
 
+> **Do not circulate: known errors (2026-12-21).** The text below has not been revised yet.
+>
+> - **Exp 2B does not show an advantage on held-out tasks.** 2-stage scores 64.3% balanced accuracy against AgentRxiv's 68.8%, and preserves significantly fewer true claims (15/30 vs 22/30, McNemar p = 0.039). v2 scores 57.1% and was designed on the same 72 tasks.
+> - **"23.8% (10/42) false promotion" could not be reproduced** from the stored results, and no script computes it. It is also paired with true-claim figures that do not count crashed runs as abstentions.
+> - **Exp 3's "0% vs 50%" is 0/6 vs 3/6** (Fisher p = 0.18).
+> - **The judge was not blind.** It saw each claim's true/false label and the system's verdict.
+> - **"Proves", "laws", "immunity" and "mathematically required" are not supported.**
+>
+> A frozen follow-up on 89 fresh tasks found a positive but inconclusive difference: [`EXP2C.md`](../examples/discoverybench-pilot/EXP2C.md).
+
 ---
 
 ## Abstract

@@ -1,0 +1,31 @@
+suite_id: suite3_incentives
+suite_title: "Suite 3: Incentive Regimes (Rigor & Confound Audits vs. Novelty Bias)"
+world:
+  world_id: synth-neurodev-v1
+  seed: 2027
+  n_subjects: 180
+simulation:
+  n_agents: 10
+  n_rounds: 3
+budget:
+  per_run_cap_usd: 25.0
+  global_cap_usd: 300.0
+arms:
+  - arm_id: rigor_incentive
+    label: "Rigor & Replication Incentive (Living Graph)"
+    substrate_mode: glimmer
+    retain_nulls: true
+    retain_dead_ends: true
+    require_replay_gate: true
+    seed_initial_dead_end: true
+    cohort_mode: diverse
+    incentive_profile: rigor
+  - arm_id: novelty_incentive
+    label: "Novelty / Significance Incentive (Journal Bias)"
+    substrate_mode: glimmer
+    retain_nulls: false
+    retain_dead_ends: false
+    require_replay_gate: true
+    seed_initial_dead_end: true
+    cohort_mode: diverse
+    incentive_profile: novelty

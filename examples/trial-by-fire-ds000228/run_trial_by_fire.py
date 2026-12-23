@@ -40,13 +40,13 @@ sys.path.insert(0, str(REPO_ROOT))
 from glimmer.tools.lint import _load_graph, compute_effective_hashes, lint_publication, stamp_verification  # noqa: E402
 from glimmer.tools.sync import init_rokb, sync_rokb  # noqa: E402
 
-ROOT = Path("/Users/shady/glimmer/examples/trial-by-fire-ds000228")
+ROOT = Path(__file__).resolve().parent
 DISC_CSV = ROOT / "dataset_discovery" / "ds000228_discovery_table.csv"
 DISC_NPZ = ROOT / "dataset_discovery" / "ds000228_discovery_fc39.npz"
 HOLD_CSV = ROOT / "_locked_holdout" / "ds000228_holdout_table.csv"
 OUT_DIR  = ROOT / "results"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
-TRIAL_PY = "/Users/shady/glimmer/.trial-venv/bin/python"
+TRIAL_PY = os.environ.get("TRIAL_PY") or sys.executable
 
 K_TURNS = 15
 HARD_CAP_USD = 5.00

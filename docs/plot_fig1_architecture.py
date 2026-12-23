@@ -15,7 +15,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
 
-OUT_DIR = Path("/Users/shady/glimmer/docs/figures")
+OUT_DIR = Path(__file__).resolve().parent / "figures"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 OUT_PNG = OUT_DIR / "fig1_glimmer_architecture_overview.png"
 OUT_PDF = OUT_DIR / "fig1_glimmer_architecture_overview.pdf"

@@ -18,7 +18,7 @@ import pandas as pd
 from nilearn import datasets as nl_datasets
 from nilearn.maskers import NiftiMapsMasker
 
-ROOT = Path("/Users/shady/glimmer/examples/trial-by-fire-ds000228")
+ROOT = Path(__file__).resolve().parent
 RAW = ROOT / "raw_openneuro"
 DISC = ROOT / "dataset_discovery"
 HOLD = ROOT / "_locked_holdout"
