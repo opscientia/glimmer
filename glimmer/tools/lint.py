@@ -39,19 +39,40 @@ class LintIssue:
     message: str
 
 
-def _sha12_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()[:12]
+def _sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _hash_pin_matches(pinned: Any, live_hex64: str) -> bool:
+    """Compare a 64-hex (or `sha256:<64-hex>`) pin, accepting legacy 12-hex pins on read."""
+    if not isinstance(pinned, str) or not pinned.strip():
+        return False
+    p = pinned.strip().lower()
+    if p.startswith("sha256:"):
+        p = p[7:]
+    live = live_hex64.lower()
+    if len(p) == 64:
+        return p == live
+    if len(p) == 12 and re.fullmatch(r"[0-9a-f]{12}", p):
+        return live.startswith(p)
+    return False
+
+
+_RUN_VOLATILE_RESULT_KEYS = frozenset({"attempts", "replay-verdict", "validation-gate", "run-at"})
 
 
 def _canonical_node_hash(fm: dict[str, Any], body: str) -> str:
-    """Deterministic content hash excluding mutable hash/attestation stamps."""
+    """Deterministic 64-hex SHA-256 content hash excluding mutable hash/attestation/attempt stamps."""
+    excluded = {"provenance-hash", "attestations", "modified"}
+    if fm.get("type") == "run-record":
+        excluded |= _RUN_VOLATILE_RESULT_KEYS
     clean_fm = {
         k: v
         for k, v in fm.items()
-        if k not in ("provenance-hash", "attestations", "modified")
+        if k not in excluded
     }
     blob = json.dumps({"fm": clean_fm, "body": body.strip()}, sort_keys=True, default=str).encode("utf-8")
-    return _sha12_bytes(blob)
+    return _sha256_hex(blob)
 
 
 def _load_graph(rokb: Path) -> tuple[dict[str, dict[str, Any]], dict[str, Path]]:
@@ -87,9 +108,10 @@ def _upstream_ids(fm: dict[str, Any]) -> list[str]:
                 "cites-concept", "cites-method", "cites-dataset", "cites",
                 "aggregates", "addresses-concept", "supports", "challenges",
                 "contradicts", "extends", "overlaps-with",
+                "consumes", "regenerated-by", "produced-by", "reruns",
             }:
                 out.append(str(edge["target"]))
-    for rel_key in ("based-on", "derives-from", "method", "inputs"):
+    for rel_key in ("based-on", "derives-from", "produced-by", "method", "inputs"):
         val = fm.get(rel_key)
         if isinstance(val, str):
             out.append(val)
@@ -97,8 +119,10 @@ def _upstream_ids(fm: dict[str, Any]) -> list[str]:
             for item in val:
                 if isinstance(item, str):
                     out.append(item)
-                elif isinstance(item, dict) and item.get("id"):
-                    out.append(str(item["id"]))
+                elif isinstance(item, dict):
+                    ref_id = item.get("node") or item.get("id")
+                    if ref_id:
+                        out.append(str(ref_id))
     for rid in fm.get("references") or []:
         if isinstance(rid, str):
             out.append(rid)
@@ -132,7 +156,7 @@ def compute_effective_hashes(nodes: dict[str, dict[str, Any]]) -> dict[str, str]
             parents = [p for p in _upstream_ids(nodes[nid]["fm"]) if p in nodes and p != nid]
             parent_hashes = sorted(f"{p}:{resolve(p, stack)}" for p in parents)
             payload = {"own": own_hashes[nid], "parents": parent_hashes}
-            h = _sha12_bytes(json.dumps(payload, sort_keys=True).encode("utf-8"))
+            h = _sha256_hex(json.dumps(payload, sort_keys=True).encode("utf-8"))
         stack.remove(nid)
         memo[nid] = h
         return h
@@ -223,7 +247,7 @@ def lint_publication(
         if not human_ver:
             issues.append(LintIssue("FAIL", "NO_HUMAN_VERIFIER", pub_id, None,
                                     "No human 'verified' attestation found (agent-only or authored-only)."))
-        elif not any(str(a.get("target-hash", "")) == own_hash for a in human_ver):
+        elif not any(_hash_pin_matches(a.get("target-hash"), own_hash) for a in human_ver):
             last_v = human_ver[-1]
             issues.append(LintIssue("WARN", "UNVERIFIED_EDIT", pub_id, str(last_v.get("persona")),
                                     f"Modified since last verification by {last_v.get('persona')} "
@@ -259,7 +283,7 @@ def lint_publication(
             issues.append(LintIssue("FAIL", "FIREWALL_VIOLATION", pub_id, tid,
                                     f"Artifact '{pub_id}' (visibility={pub_vis}) pins restricted node '{tid}' (visibility={tvis})."))
         live_h = eff_hashes[tid]
-        if pinned_h and str(pinned_h) != live_h:
+        if pinned_h and not _hash_pin_matches(pinned_h, live_h):
             sev = "INFO" if snapshot_policy == "frozen" else "FAIL"
             code = "NEWER_EVIDENCE_AVAILABLE" if snapshot_policy == "frozen" else "STALE_UPSTREAM"
             issues.append(LintIssue(sev, code, pub_id, tid,
@@ -302,7 +326,7 @@ def lint_publication(
             ec = elected_map.get((tid, gid))
             if ec:
                 ec_hash = ec.get("target-hash")
-                if ec_hash and str(ec_hash) != live_th:
+                if ec_hash and not _hash_pin_matches(ec_hash, live_th):
                     issues.append(LintIssue("FAIL", "STALE_CHALLENGE_ELECTION", pub_id, tid,
                                             f"Elected challenge to {tid}:{gid} expired (pinned {ec_hash} != live {live_th}); re-confirm rationale."))
                 else:
@@ -356,7 +380,7 @@ def lint_publication(
             if tv in covariate_only_vars:
                 cid = covariate_only_vars[tv]
                 ec = elected_map.get((cid, "construct-qc-guard"))
-                if ec and (not ec.get("target-hash") or str(ec.get("target-hash")) == eff_hashes[cid]):
+                if ec and (not ec.get("target-hash") or _hash_pin_matches(ec.get("target-hash"), eff_hashes[cid])):
                     issues.append(LintIssue(
                         "NOTICE", "ELECTED_CHALLENGE", pub_id, cid,
                         f"Elected construct exception for covariate-only variable '{tv}' ({ec.get('rationale')}).",
@@ -367,7 +391,7 @@ def lint_publication(
                         f"Upstream '{tid}' promoted covariate/QC variable '{tv}' (guarded by {cid}) as a primary discovery target.",
                     ))
 
-    # 4. Typed canonical number verification + explicit claim-bindings
+    # 4. Typed canonical number verification + explicit claim-bindings (with visibility & execution firewall)
     for binding in fm.get("claim-bindings") or []:
         if not isinstance(binding, dict):
             continue
@@ -379,7 +403,17 @@ def lint_publication(
                 issues.append(LintIssue("FAIL", "BROKEN_CLAIM_BINDING", pub_id, src_id,
                                         f"Claim binding source '{src}' node missing."))
             else:
-                cmetrics = nodes[src_id]["fm"].get("canonical-metrics") or {}
+                src_fm = nodes[src_id]["fm"]
+                src_vis = str(src_fm.get("visibility", "public"))
+                if VISIBILITY_RANK.get(src_vis, 0) > pub_vis_rank:
+                    issues.append(LintIssue("FAIL", "FIREWALL_VIOLATION", pub_id, src_id,
+                                            f"Artifact '{pub_id}' (visibility={pub_vis}) binds claim to restricted node '{src_id}' (visibility={src_vis})."))
+                src_exec = str(src_fm.get("execution-status", "")).lower()
+                src_exit = src_fm.get("exit-code")
+                if src_exec == "failed" or (isinstance(src_exit, int) and src_exit != 0):
+                    issues.append(LintIssue("FAIL", "EXECUTION_FAILED_UNBLOCKED", pub_id, src_id,
+                                            f"Claim binding source '{src_id}' failed execution (execution-status={src_exec or 'n/a'}, exit-code={src_exit})."))
+                cmetrics = src_fm.get("canonical-metrics") or {}
                 if mkey not in cmetrics:
                     issues.append(LintIssue("FAIL", "BROKEN_CLAIM_BINDING", pub_id, src_id,
                                             f"Claim binding key '{mkey}' missing in '{src_id}'."))

@@ -34,6 +34,14 @@ from glimmer.tools.validate import (
 DEFAULT_WATCH_DIRS = ("writing", "exports", "artifacts", "manuscript", "drafts", "papers")
 ARTIFACT_EXTENSIONS = {".pdf", ".docx", ".doc", ".tex", ".md", ".txt", ".csv", ".tsv", ".png", ".svg", ".json", ".bib"}
 AMENDMENTS_DIRNAME = "_glimmer-amendments"
+COMPATIBLE_INDEX_SCHEMA_RE = re.compile(r"^glimmer/v0\.(?:7|8|9)(?:\.\d+)?$")
+
+
+def _is_compatible_index_schema(existing_schema: Any, current_schema: str) -> bool:
+    if not isinstance(existing_schema, str) or not existing_schema.strip():
+        return False
+    s = existing_schema.strip()
+    return s == current_schema or bool(COMPATIBLE_INDEX_SCHEMA_RE.fullmatch(s))
 
 
 def _utc_now_iso() -> str:
@@ -495,10 +503,15 @@ def sync_rokb(
 
     new_index = build_enriched_index(rokb, existing_index, generated_at=now_iso)
     old_nodes = existing_index.get("nodes") if isinstance(existing_index, dict) else None
+    schema_changed = (
+        not _is_compatible_index_schema(existing_index.get("schema"), new_index["schema"])
+        if check
+        else (existing_index.get("schema") != new_index["schema"])
+    )
     index_changed = (
         old_nodes != new_index["nodes"]
         or existing_index.get("node-count") != new_index["node-count"]
-        or existing_index.get("schema") != new_index["schema"]
+        or schema_changed
         or not index_path.is_file()
     )
     if index_changed and not check:

@@ -85,10 +85,10 @@ def compute_prereg_bundle(
     reviews.sort(key=lambda r: r["id"])
     git_head = _git_head(proj_root)
 
-    # Canonicalize experiment front-matter excluding fields written by prereg itself
+    # Canonicalize experiment front-matter excluding fields written by prereg or lifecycle execution
     clean_fm = {
         k: v for k, v in exp_fm.items()
-        if k not in ("prereg-commit", "prereg-sha256", "provenance-hash", "modified")
+        if k not in ("prereg-commit", "prereg-sha256", "provenance-hash", "modified", "status")
     }
     payload = {
         "experiment-id": experiment_id,

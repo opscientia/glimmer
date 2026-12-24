@@ -357,9 +357,20 @@ def _audit_adversarial_reviews(
     falsifications_logged = 0
 
     # Collect executed run-records that explicitly resolve a review node via `resolves-review` edge
+    # and carry a passing replay-verdict (never a failed/mismatched run falsely marked status=executed).
+    from glimmer.tools.run import SUCCESS as _RUN_SUCCESS
+
     resolved_by_run: set[str] = set()
     for _, (_, fm, _) in sidecars.items():
         if fm.get("type") == "run-record" and str(fm.get("status") or "").lower() == "executed":
+            rv = fm.get("replay-verdict")
+            if isinstance(rv, dict):
+                rv_verdict = str(rv.get("verdict") or "").strip().lower()
+                rv_exit = rv.get("exit-code")
+                if rv_verdict and rv_verdict not in _RUN_SUCCESS:
+                    continue
+                if isinstance(rv_exit, int) and rv_exit != 0:
+                    continue
             for e in (fm.get("edges") or []):
                 if isinstance(e, dict) and e.get("type") == "resolves-review" and e.get("target"):
                     resolved_by_run.add(str(e["target"]))
