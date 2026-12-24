@@ -13,7 +13,7 @@ supported formats, migration requirements and untested integration boundaries.
 """
 
 import sys, os, json, hashlib, argparse, shutil, subprocess, xml.dom.minidom
-import io, math, re, shlex, tempfile
+import io, math, re, shlex, tempfile, time
 from datetime import datetime, timezone
 from contextlib import contextmanager
 from dataclasses import dataclass, field, asdict
@@ -23,6 +23,11 @@ from pathlib import Path
 import yaml
 
 from glimmer.tools.containers import registered_image
+from glimmer.tools.receipt import (
+    build_run_receipt,
+    compute_definition_sha256,
+    write_detached_receipt,
+)
 
 try:
     import fcntl
@@ -263,6 +268,9 @@ class RunVerdict:
     command: str = ""
     exit_code: int = None
     notes: str = ""
+    resources: dict = field(default_factory=dict)
+    receipt_sha256: str = ""
+    receipt_path: str = ""
 
     def to_dict(self):
         d = asdict(self)
@@ -271,6 +279,15 @@ class RunVerdict:
         d["validation-gate"] = d.pop("validation_gate")
         d["numeric-checks"] = d.pop("numeric_checks")
         d["structural-checks"] = d.pop("structural_checks")
+        r_sha = d.pop("receipt_sha256")
+        r_path = d.pop("receipt_path")
+        res_map = d.pop("resources")
+        if res_map:
+            d["resources"] = res_map
+        if r_sha:
+            d["receipt-sha256"] = r_sha
+        if r_path:
+            d["receipt-path"] = r_path
         return d
 
 
@@ -874,14 +891,62 @@ def write_verdict_back(rokb, node_id, verdict: RunVerdict):
         fm["status"] = "failed"
     attempt_ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     attempts = list(fm.get("attempts") or []) if isinstance(fm.get("attempts"), list) else []
+    attempt_id = f"attempt-{len(attempts) + 1:03d}"
+    cmd_argv = shlex.split(str(fm.get("command") or "")) if str(fm.get("command") or "").strip() else []
+    sif_digest = fm.get("sif-sha256") or fm.get("container-digest")
+    oci_digest = fm.get("oci-manifest-digest")
+    def_sha = compute_definition_sha256(
+        method_id=str(fm.get("method") or ""),
+        command_argv=cmd_argv,
+        provenance_mode=str(fm.get("provenance-mode") or "deterministic"),
+        inputs=list(fm.get("inputs") or []),
+        container_image=fm.get("container-image"),
+        oci_manifest_digest=oci_digest,
+        sif_sha256=sif_digest if not oci_digest else fm.get("sif-sha256"),
+        workflow_definition_sha=fm.get("workflow-definition-sha"),
+        code_commit=fm.get("code-commit"),
+        parameters=fm.get("parameters") if isinstance(fm.get("parameters"), dict) else {},
+    )
+    env_kind = (
+        "oci-container"
+        if (oci_digest and verdict.environment.get("pinned"))
+        else ("datalad-sif" if (sif_digest and verdict.environment.get("pinned")) else "host-unpinned")
+    )
+    rec_obj = build_run_receipt(
+        attempt_id=attempt_id,
+        run_record_id=node_id,
+        mode=verdict.mode,
+        verdict=verdict.verdict,
+        definition_sha256=def_sha,
+        argv=cmd_argv,
+        started_at=attempt_ts,
+        finished_at=attempt_ts,
+        exit_code=verdict.exit_code,
+        code_commit=fm.get("code-commit"),
+        entrypoint=fm.get("workflow-script"),
+        entrypoint_sha256=fm.get("workflow-definition-sha"),
+        env_kind=env_kind,
+        oci_image_ref=fm.get("container-image") if oci_digest else None,
+        oci_manifest_digest=oci_digest,
+        sif_sha256=sif_digest if not oci_digest else fm.get("sif-sha256"),
+        datalad_container_name=fm.get("container-image") if (sif_digest and not oci_digest) else None,
+        datalad_run_commit=fm.get("datalad-run-commit") or fm.get("datalad-commit-sha"),
+        inputs=verdict.inputs or list(fm.get("inputs") or []),
+        outputs=verdict.outputs,
+    )
+    r_sha, r_rel, _ = write_detached_receipt(Path(rokb).resolve(), rec_obj)
+    verdict.receipt_sha256 = r_sha
+    verdict.receipt_path = r_rel
     attempt_rec = {
-        "attempt-id": f"attempt-{len(attempts) + 1:03d}",
+        "attempt-id": attempt_id,
         "timestamp": attempt_ts,
         "mode": verdict.mode,
         "verdict": verdict.verdict,
         "tier": verdict.tier,
         "runner-version": RUNNER_VERSION,
         "exit-code": verdict.exit_code,
+        "receipt-sha256": r_sha,
+        "receipt-path": r_rel,
         "outputs-checked": verdict.outputs,
     }
     if verdict.notes:
@@ -1032,8 +1097,6 @@ def capture_command_run(
             f"container `{container_name}` is stored as a folder, which Glimmer cannot hash yet. Nothing was run. "
             "Register a single-file image (.sif or .simg) instead."
         )
-    if duct and use_datalad:
-        raise ValueError("--duct measures native runs only; add --backend native")
     if duct and not shutil.which("duct"):
         raise RuntimeError("`duct` is not on PATH. Install it with `pip install con-duct`.")
 
@@ -1253,7 +1316,13 @@ def capture_command_run(
     datalad_run_commit: str | None = None
     container_digest: str | None = None
     resource_usage: dict | None = None
+    started_iso = _utc_now_iso()
+    t0_perf = time.perf_counter()
     if use_datalad:
+        if container_image:
+            if not container_image.is_file():
+                raise RuntimeError(f"container image `{container_name}` has no local content to hash; no run-record written")
+            container_digest = sha256_file(container_image.resolve())
         exp_short_msg = _slug(experiment_id.replace("experiment-", "").replace("exp-", ""))
         dl_msg = run_name or f"glimmer: {exp_short_msg}"
         if container_name:
@@ -1272,24 +1341,29 @@ def capture_command_run(
             except ValueError:
                 pass
         exec_argv += ["--"] + list(command_argv)
-        proc = subprocess.run(exec_argv, cwd=workdir, capture_output=True, text=True)
+        prov_engine = "datalad-containers-run" if container_name else "datalad-run"
+        with tempfile.TemporaryDirectory() as logs:
+            prefix = f"{logs}/duct_"
+            run_argv = (["duct", "--fail-time", "0", "-p", prefix] + exec_argv) if duct else exec_argv
+            proc = subprocess.run(run_argv, cwd=workdir, capture_output=True, text=True)
+            if duct and Path(prefix + "info.json").is_file():
+                resource_usage = _duct_summary(Path(prefix + "info.json"))
         if proc.stdout:
             sys.stdout.write(proc.stdout)
         if proc.stderr:
             sys.stderr.write(proc.stderr)
-        if proc.returncode != 0:
-            raise RuntimeError(f"DataLad execution failed with exit code {proc.returncode}: {shlex.join(exec_argv)}")
-        head_after = _git_head_sha(workdir)
-        # DataLad makes no commit when nothing changed; an unchanged HEAD is someone else's commit.
-        datalad_run_commit = head_after if head_after != repo_head_before else None
-        if datalad_run_commit and repo_head_before and _git_parent_sha(workdir) != repo_head_before:
-            print("glimmer: something else committed during this run, so its DataLad commit is not recorded", file=sys.stderr)
-            datalad_run_commit = None
-        prov_engine = "datalad-containers-run" if container_name else "datalad-run"
-        if container_image:
-            if not container_image.is_file():
-                raise RuntimeError(f"container image `{container_name}` has no local content to hash; no run-record written")
-            container_digest = sha256_file(container_image.resolve())
+        exec_err_msg = (
+            f"DataLad execution failed with exit code {proc.returncode}: {shlex.join(exec_argv)}"
+            if proc.returncode != 0
+            else ""
+        )
+        if proc.returncode == 0:
+            head_after = _git_head_sha(workdir)
+            # DataLad makes no commit when nothing changed; an unchanged HEAD is someone else's commit.
+            datalad_run_commit = head_after if head_after != repo_head_before else None
+            if datalad_run_commit and repo_head_before and _git_parent_sha(workdir) != repo_head_before:
+                print("glimmer: something else committed during this run, so its DataLad commit is not recorded", file=sys.stderr)
+                datalad_run_commit = None
     else:
         resolved_via = "glimmer run capture wrapper (host subprocess)"
         prov_engine = "glimmer-native"
@@ -1297,14 +1371,215 @@ def capture_command_run(
             prefix = f"{logs}/duct_"
             wrapper = ["duct", "--fail-time", "0", "-p", prefix] if duct else []
             proc = subprocess.run(wrapper + list(command_argv), cwd=workdir, capture_output=True, text=True)
-            if duct and proc.returncode == 0:
+            if duct and Path(prefix + "info.json").is_file():
                 resource_usage = _duct_summary(Path(prefix + "info.json"))
         if proc.stdout:
             sys.stdout.write(proc.stdout)
         if proc.stderr:
             sys.stderr.write(proc.stderr)
-        if proc.returncode != 0:
-            raise RuntimeError(f"Command failed with exit code {proc.returncode}: {shlex.join(command_argv)}")
+        exec_err_msg = (
+            f"Command failed with exit code {proc.returncode}: {shlex.join(command_argv)}"
+            if proc.returncode != 0
+            else ""
+        )
+
+    wall_ms_measured = max(0, int(round((time.perf_counter() - t0_perf) * 1000)))
+    finished_iso = _utc_now_iso()
+    res_collector = "con-duct" if resource_usage else "wallclock"
+    res_wall_ms = (
+        int(round(float(resource_usage["wall-clock-time"]) * 1000))
+        if (resource_usage and isinstance(resource_usage.get("wall-clock-time"), (int, float)))
+        else wall_ms_measured
+    )
+    res_peak_rss = (
+        int(resource_usage["peak-rss"])
+        if (resource_usage and isinstance(resource_usage.get("peak-rss"), int))
+        else None
+    )
+
+    if proc.returncode != 0:
+        # Persist failed attempt (`status: failed`), mark target derivatives `execution-status: failed`,
+        # and write a detached `glimmer-run-receipt/1` before raising so crashes never vanish silently.
+        exp_short = _slug(experiment_id.replace("experiment-", "").replace("exp-", ""))
+        artifact_short = _slug(Path(script_rel).stem if script_rel else Path(command_argv[0]).stem)
+        resolved_run_id = run_id or f"run-{exp_short}-{artifact_short}"
+        deriv_dir = rokb_dir / "derivatives"
+        deriv_dir.mkdir(parents=True, exist_ok=True)
+        failed_targets = list(explicit_out_paths) or list(cli_out_candidates)
+        failed_output_pins: list[dict] = []
+        if failed_targets:
+            for out_p in failed_targets:
+                try:
+                    rel_out = out_p.relative_to(workdir).as_posix()
+                except ValueError:
+                    rel_out = str(out_p)
+                deriv_id = by_rel_path.get(rel_out) or f"derivative-{_slug(out_p.stem)}"
+                d_path = by_id[deriv_id][0] if (deriv_id in by_id and by_id[deriv_id][1].get("type") == "derivative") else (deriv_dir / f"{deriv_id}.md")
+                d_body = by_id[deriv_id][2] if (deriv_id in by_id and by_id[deriv_id][1].get("type") == "derivative") else (
+                    f"\n# {out_p.name}\n\nFailed output target `{rel_out}` for `{resolved_method_id}`.\n"
+                )
+                d_fm = dict(by_id[deriv_id][1]) if (deriv_id in by_id and by_id[deriv_id][1].get("type") == "derivative") else {
+                    "id": deriv_id,
+                    "type": "derivative",
+                    "name": out_p.name,
+                    "created": now_iso,
+                    "edges": [dict(e) for e in program_edges],
+                }
+                d_fm.update({
+                    "modified": finished_iso,
+                    "status": d_fm.get("status") or "active",
+                    "provenance-mode": provenance_mode,
+                    "output-path": rel_out,
+                    "produced-by": resolved_method_id,
+                    "experiment": experiment_id,
+                    "execution-status": "failed",
+                    "exit-code": int(proc.returncode),
+                    "provenance-hash": compute_body_hash(d_body),
+                })
+                _write_md_sidecar(d_path, d_fm, d_body)
+                by_id[deriv_id] = (d_path, d_fm, d_body)
+                by_rel_path[rel_out] = deriv_id
+                failed_output_pins.append({"node": deriv_id, "output-path": rel_out})
+        else:
+            rel_out = f"out/{artifact_short}.failed"
+            deriv_id = by_rel_path.get(rel_out) or f"derivative-{artifact_short}-failed"
+            d_path = deriv_dir / f"{deriv_id}.md"
+            d_body = f"\n# {deriv_id}\n\nFailed execution target for `{resolved_run_id}` (`exit {proc.returncode}`).\n"
+            d_fm = {
+                "id": deriv_id,
+                "type": "derivative",
+                "name": f"Failed output ({artifact_short})",
+                "created": now_iso,
+                "modified": finished_iso,
+                "status": "active",
+                "provenance-mode": provenance_mode,
+                "output-path": rel_out,
+                "produced-by": resolved_method_id,
+                "experiment": experiment_id,
+                "execution-status": "failed",
+                "exit-code": int(proc.returncode),
+                "edges": [dict(e) for e in program_edges],
+                "provenance-hash": compute_body_hash(d_body),
+            }
+            _write_md_sidecar(d_path, d_fm, d_body)
+            by_id[deriv_id] = (d_path, d_fm, d_body)
+            by_rel_path[rel_out] = deriv_id
+            failed_output_pins.append({"node": deriv_id, "output-path": rel_out})
+
+        rr_dir = rokb_dir / "run-records"
+        rr_dir.mkdir(parents=True, exist_ok=True)
+        cmd_str = shlex.join(command_argv)
+        code_commit = _git_head_sha(workdir) if script_path is not None else None
+        if resolved_run_id in by_id and by_id[resolved_run_id][1].get("type") == "run-record":
+            rr_path, rr_fm, rr_body = by_id[resolved_run_id]
+            prior_attempts = list(rr_fm.get("attempts") or []) if isinstance(rr_fm.get("attempts"), list) else []
+        else:
+            rr_path = rr_dir / f"{resolved_run_id}.md"
+            rr_fm = {
+                "id": resolved_run_id,
+                "type": "run-record",
+                "name": run_name or f"Run {artifact_short} for {experiment_id}",
+                "created": now_iso,
+                "edges": [dict(e) for e in program_edges],
+            }
+            rr_body = (
+                f"\n# {rr_fm['name']}\n\n"
+                f"- **Experiment:** `[[{experiment_id}]]`\n"
+                f"- **Method:** `[[{resolved_method_id}]]`\n"
+                f"- **Command:** `{cmd_str}`\n"
+            )
+            prior_attempts = []
+
+        att_id = f"attempt-{len(prior_attempts) + 1:03d}"
+        def_sha = compute_definition_sha256(
+            method_id=resolved_method_id,
+            command_argv=list(command_argv),
+            provenance_mode=provenance_mode,
+            inputs=input_pins,
+            container_image=container_name,
+            sif_sha256=container_digest,
+            workflow_definition_sha=script_sha_hex,
+            code_commit=code_commit,
+        )
+        fail_rec = build_run_receipt(
+            attempt_id=att_id,
+            run_record_id=resolved_run_id,
+            mode="run",
+            verdict="error",
+            definition_sha256=def_sha,
+            argv=list(command_argv),
+            started_at=started_iso,
+            finished_at=finished_iso,
+            exit_code=int(proc.returncode),
+            code_commit=code_commit,
+            entrypoint=script_rel,
+            entrypoint_sha256=script_sha_hex,
+            env_kind="datalad-sif" if container_digest else "host-unpinned",
+            sif_sha256=container_digest,
+            datalad_container_name=container_name,
+            inputs=input_pins,
+            outputs=[],
+            resources_collector=res_collector,
+            wall_ms=res_wall_ms,
+            peak_rss_bytes=res_peak_rss,
+        )
+        f_rsha, f_rrel, _ = write_detached_receipt(rokb_dir, fail_rec)
+        prior_attempts.append({
+            "attempt-id": att_id,
+            "timestamp": finished_iso,
+            "mode": "run",
+            "verdict": "error",
+            "tier": "execute",
+            "runner-version": RUNNER_VERSION,
+            "exit-code": int(proc.returncode),
+            "receipt-sha256": f_rsha,
+            "receipt-path": f_rrel,
+            "outputs-checked": [],
+            "notes": (proc.stderr or "")[-500:].strip() or exec_err_msg,
+            **({"resource-usage": resource_usage} if resource_usage else {}),
+        })
+        rr_fm.update({
+            "modified": finished_iso,
+            "run-at": finished_iso,
+            "method": resolved_method_id,
+            "experiment": experiment_id,
+            "command": cmd_str,
+            "provenance-mode": provenance_mode,
+            "provenance-engine": prov_engine,
+            "status": "failed",
+            "inputs": input_pins,
+            "outputs": rr_fm.get("outputs") or failed_output_pins,
+            "replay-verdict": {
+                "verdict": "error",
+                "tier": "execute",
+                "runner-version": RUNNER_VERSION,
+                "environment": {
+                    "container-digest": container_digest,
+                    "resolved-via": resolved_via,
+                    "provenance-engine": prov_engine,
+                    "datalad-run-commit": None,
+                    "pinned": container_digest is not None,
+                    "standards-bypassed": False,
+                },
+                "outputs-checked": [],
+                "numeric-checks": [],
+                "structural-checks": [],
+                "exit-code": int(proc.returncode),
+                "notes": (proc.stderr or "")[-500:].strip() or exec_err_msg,
+            },
+            "attempts": prior_attempts,
+            "provenance-hash": compute_body_hash(rr_body),
+        })
+        for key, value in (("workflow-script", script_rel), ("workflow-definition-sha", script_sha_hex),
+                           ("code-commit", code_commit), ("container-image", container_name),
+                           ("container-digest", container_digest), ("sif-sha256", container_digest)):
+            if value:
+                rr_fm[key] = value
+            else:
+                rr_fm.pop(key, None)
+        _write_md_sidecar(rr_path, rr_fm, rr_body)
+        sync_rokb(rokb_dir, check=False)
+        raise RuntimeError(exec_err_msg)
 
     # Detect produced or refreshed output files
     produced_files: list[Path] = []
@@ -1359,6 +1634,7 @@ def capture_command_run(
         )
         expected_h, norm_label = normalized_hash(out_p) if tier == "normalized-content" else (raw_h, "none")
 
+        d_fm_exec_fields = {"execution-status": "ok", "exit-code": 0}
         deriv_id = by_rel_path.get(rel_out)
         if deriv_id and by_id[deriv_id][1].get("type") == "derivative":
             d_path, d_fm, d_body = by_id[deriv_id]
@@ -1369,6 +1645,7 @@ def capture_command_run(
             d_fm["output-hash"] = raw_h
             d_fm["produced-by"] = resolved_method_id
             d_fm["experiment"] = experiment_id
+            d_fm.update(d_fm_exec_fields)
             d_fm["provenance-hash"] = compute_body_hash(d_body)
             _write_md_sidecar(d_path, d_fm, d_body)
         else:
@@ -1390,6 +1667,7 @@ def capture_command_run(
                 "output-hash": raw_h,
                 "produced-by": resolved_method_id,
                 "experiment": experiment_id,
+                **d_fm_exec_fields,
                 "edges": [dict(e) for e in program_edges],
                 "provenance-hash": compute_body_hash(d_body),
             }
@@ -1410,6 +1688,7 @@ def capture_command_run(
             "raw-hash": raw_h,
             "normalization": norm_label,
             "tier": tier,
+            "bytes": out_p.resolve().stat().st_size,
         })
 
     # Create or update run-record node in place (with append-only `attempts` receipt)
@@ -1459,26 +1738,64 @@ def capture_command_run(
         )
         prior_attempts = []
 
+    code_commit = _git_head_sha(workdir) if script_path is not None else None
+    att_id = f"attempt-{len(prior_attempts) + 1:03d}"
+    def_sha = compute_definition_sha256(
+        method_id=resolved_method_id,
+        command_argv=list(command_argv),
+        provenance_mode=provenance_mode,
+        inputs=input_pins,
+        container_image=container_name,
+        sif_sha256=container_digest,
+        workflow_definition_sha=script_sha_hex,
+        code_commit=code_commit,
+    )
+    ok_rec = build_run_receipt(
+        attempt_id=att_id,
+        run_record_id=resolved_run_id,
+        mode="run",
+        verdict="executed",
+        definition_sha256=def_sha,
+        argv=list(command_argv),
+        started_at=started_iso,
+        finished_at=finished_iso,
+        exit_code=0,
+        code_commit=code_commit,
+        entrypoint=script_rel,
+        entrypoint_sha256=script_sha_hex,
+        env_kind="datalad-sif" if container_digest else "host-unpinned",
+        sif_sha256=container_digest,
+        datalad_container_name=container_name,
+        datalad_run_commit=datalad_run_commit,
+        inputs=input_pins,
+        outputs=outputs_checked,
+        resources_collector=res_collector,
+        wall_ms=res_wall_ms,
+        peak_rss_bytes=res_peak_rss,
+    )
+    ok_rsha, ok_rrel, _ = write_detached_receipt(rokb_dir, ok_rec)
+
     prior_attempts.append({
-        "attempt-id": f"attempt-{len(prior_attempts) + 1:03d}",
-        "timestamp": now_iso,
+        "attempt-id": att_id,
+        "timestamp": finished_iso,
         "mode": "run",
         "verdict": "executed",
         "tier": "execute",
         "runner-version": RUNNER_VERSION,
         "exit-code": 0,
+        "receipt-sha256": ok_rsha,
+        "receipt-path": ok_rrel,
         "outputs-checked": outputs_checked,
         **({"resource-usage": resource_usage} if resource_usage else {}),
     })
 
-    rr_fm["modified"] = now_iso
-    rr_fm["run-at"] = now_iso
+    rr_fm["modified"] = finished_iso
+    rr_fm["run-at"] = finished_iso
     rr_fm["method"] = resolved_method_id
     rr_fm["experiment"] = experiment_id
     rr_fm["command"] = cmd_str
     rr_fm["provenance-mode"] = provenance_mode
     rr_fm["provenance-engine"] = prov_engine
-    code_commit = _git_head_sha(workdir) if script_path is not None else None
     # Describe only this run: drop anything an earlier attempt had and this one does not
     for key, value in (("workflow-script", script_rel), ("workflow-definition-sha", script_sha_hex),
                        ("code-commit", code_commit),
@@ -1501,7 +1818,7 @@ def capture_command_run(
     # Advance canonical experiment node status in place (never minting duplicate v2 experiments)
     if exp_fm.get("status") in ("planned", "active"):
         exp_fm["status"] = "executed"
-        exp_fm["modified"] = now_iso
+        exp_fm["modified"] = finished_iso
         exp_fm["provenance-hash"] = compute_body_hash(exp_body)
         _write_md_sidecar(exp_path, exp_fm, exp_body)
 
@@ -1520,6 +1837,9 @@ def capture_command_run(
             outputs=outputs_checked,
             command=cmd_str,
             exit_code=0,
+            resources=ok_rec["resources"],
+            receipt_sha256=ok_rsha,
+            receipt_path=ok_rrel,
         )
         write_manifest([v_obj], manifest_path)
 
@@ -1530,6 +1850,8 @@ def capture_command_run(
         "method": resolved_method_id,
         "provenance-engine": prov_engine,
         "datalad-run-commit": datalad_run_commit,
+        "receipt-sha256": ok_rsha,
+        "receipt-path": ok_rrel,
         "inputs": input_pins,
         "outputs": output_pins,
         "attempts": len(prior_attempts),
@@ -1561,7 +1883,7 @@ def _main_capture(raw_argv: list[str]) -> int:
     ap.add_argument("--provenance-mode", choices=["deterministic", "stochastic", "agent-inferred"], default="deterministic")
     ap.add_argument("--backend", choices=["auto", "native", "datalad"], default="auto", help="execution backend: auto (datalad when available in a .datalad repo), native, or datalad (fail closed)")
     ap.add_argument("--container-name", default=None, help="registered DataLad container, or <subdataset>/<name> (invokes `datalad containers-run`)")
-    ap.add_argument("--duct", action="store_true", help="record time and memory with con/duct (native runs only)")
+    ap.add_argument("--duct", action="store_true", help="record time and memory with con/duct (native and DataLad runs)")
     ap.add_argument("--run-root", default=None, help="explicit project working directory")
     ap.add_argument("--manifest", default=None, help="optional provenance manifest JSON output path")
     ap.add_argument("--json", action="store_true", dest="as_json", help="emit JSON receipt")
