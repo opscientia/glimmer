@@ -29,6 +29,7 @@ import re
 import secrets
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -36,6 +37,15 @@ import time
 import urllib.error
 import urllib.request
 from typing import Any
+
+from glimmer.tools.receipt import (
+    RECEIPT_SCHEMA,
+    build_run_receipt,
+    compute_definition_sha256,
+    jcs_bytes,
+    sign_receipt_ed25519,
+    verify_receipt,
+)
 
 DEFAULT_HUB_URL = "https://glimmer.science"
 DEFAULT_PINNED_IMAGE = (
@@ -48,8 +58,14 @@ _SAFE_SUB_WORDS = {
     "sub-study", "sub-studies", "sub-parcel", "sub-parcels", "sub-cortex", "sub-cortical",
     "sub-threshold", "sub-network", "sub-networks", "sub-scale", "sub-scales", "sub-region",
     "sub-regions", "sub-sample", "sub-samples", "sub-group", "sub-groups", "sub-redacted",
+    "sub-population", "sub-cohort", "sub-band", "sub-space", "sub-graph", "sub-component",
+    "sub-millimeter", "sub-second", "sub-item", "sub-items", "sub-score", "sub-scores",
+    "sub-test", "sub-tests", "sub-type", "sub-types", "sub-domain", "sub-domains",
+    "sub-field", "sub-fields", "sub-unit", "sub-units", "sub-module", "sub-modules",
+    "sub-layer", "sub-layers", "sub-matrix", "sub-matrices", "sub-task", "sub-tasks",
 }
-_PII_SUB_RE = re.compile(r"\b(sub-[A-Za-z0-9_-]{3,})\b", re.I)
+_PII_SUB_RE = re.compile(r"(?:^|[^A-Za-z0-9_])(sub-[A-Za-z0-9_-]{2,})(?=$|[^A-Za-z0-9_-])", re.I)
+_HOST_PATH_RE = re.compile(r"(/Users/[A-Za-z0-9._-]+/|/Volumes/[A-Za-z0-9._-]+/|/home/[A-Za-z0-9._-]+/)")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Pure-Stdlib RFC 8032 Ed25519 Implementation (Zero External C Dependencies)
@@ -422,13 +438,63 @@ def build_isolated_container_command(
     ]
 
 
+def _iter_strings(obj: Any) -> list[str]:
+    out: list[str] = []
+    if isinstance(obj, str):
+        out.append(obj)
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            out.extend(_iter_strings(k))
+            out.extend(_iter_strings(v))
+    elif isinstance(obj, (list, tuple, set)):
+        for item in obj:
+            out.extend(_iter_strings(item))
+    elif obj is not None and not isinstance(obj, (int, float, bool)):
+        out.append(str(obj))
+    return out
+
+
+def _read_regular_file_nofollow(path: Path, max_bytes: int) -> bytes | None:
+    """Read a regular file without following symlinks and enforcing *max_bytes* before allocation."""
+    try:
+        lst = os.lstat(path)
+    except OSError:
+        return None
+    if not stat.S_ISREG(lst.st_mode) or lst.st_size > max_bytes:
+        return None
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return None
+    chunks: list[bytes] = []
+    total = 0
+    try:
+        fst = os.fstat(fd)
+        if not stat.S_ISREG(fst.st_mode) or fst.st_size > max_bytes:
+            return None
+        while True:
+            buf = os.read(fd, 65536)
+            if not buf:
+                break
+            total += len(buf)
+            if total > max_bytes:
+                return None
+            chunks.append(buf)
+    finally:
+        os.close(fd)
+    return b"".join(chunks)
+
+
 def scan_outputs_for_pii(payload: Any) -> list[str]:
-    blob = json.dumps(payload, sort_keys=True)
     hits: list[str] = []
-    for m in _PII_SUB_RE.finditer(blob):
-        tok = m.group(1)
-        if tok.lower() not in _SAFE_SUB_WORDS and not tok.lower().startswith("sub-0"):
-            hits.append(tok)
+    for text in _iter_strings(payload):
+        for m in _PII_SUB_RE.finditer(text):
+            tok = m.group(1)
+            if tok.lower() not in _SAFE_SUB_WORDS:
+                hits.append(tok)
+        for m in _HOST_PATH_RE.finditer(text):
+            hits.append(f"host_path:{m.group(1)}")
     return sorted(set(hits))
 
 
@@ -521,40 +587,74 @@ def execute_job_isolated(
             container_digest = pinned_img
 
         walltime_limit = min(3600, max(5, int(op.get("max_walltime_s") or 300)))
+        started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         t0 = time.perf_counter()
-        proc = subprocess.run(
-            cmd,
-            cwd=str(work_dir),
-            capture_output=True,
-            text=True,
-            timeout=walltime_limit,
-        )
+        timed_out = False
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=str(work_dir),
+                capture_output=True,
+                text=True,
+                timeout=walltime_limit,
+            )
+            exit_code, stdout_raw, stderr_raw = proc.returncode, proc.stdout, proc.stderr
+        except subprocess.TimeoutExpired as exc:
+            timed_out = True
+            exit_code = 124
+            stdout_raw = (exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or ""))
+            stderr_raw = f"timeout_after_{walltime_limit}s"
         elapsed_s = round(time.perf_counter() - t0, 3)
+        wall_ms = max(0, int(round(elapsed_s * 1000)))
+        finished_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
+        max_hash_bytes = 64 * 1024 * 1024
+        max_art_bytes = 2 * 1024 * 1024
         metrics: dict[str, Any] = {}
-        metrics_file = out_dir / "metrics.json"
-        if metrics_file.is_file():
-            metrics = json.loads(metrics_file.read_text(encoding="utf-8"))
-
         output_hashes: dict[str, str] = {}
+        receipt_outputs: list[dict[str, Any]] = []
         artifacts: list[dict[str, Any]] = []
-        for f in sorted(out_dir.rglob("*")):
-            if not f.is_file():
-                continue
-            rel = f.relative_to(out_dir).as_posix()
-            blob = f.read_bytes()
-            f_sha = hashlib.sha256(blob).hexdigest()
-            output_hashes[rel] = f_sha
-            if len(blob) <= 2 * 1024 * 1024 and len(artifacts) < 12:
-                artifacts.append({
-                    "name": f.name,
-                    "sha256": f_sha,
-                    "content_b64": base64.b64encode(blob).decode("ascii"),
-                })
+        for dirpath, dirnames, filenames in os.walk(out_dir, followlinks=False):
+            dirnames[:] = [d for d in sorted(dirnames) if not (Path(dirpath) / d).is_symlink()]
+            for fn in sorted(filenames):
+                f = Path(dirpath) / fn
+                blob = _read_regular_file_nofollow(f, max_hash_bytes)
+                if blob is None:
+                    continue
+                rel = f.relative_to(out_dir).as_posix()
+                f_sha = hashlib.sha256(blob).hexdigest()
+                output_hashes[rel] = f_sha
+                norm_sha = f_sha
+                norm_kind = "none"
+                if rel == "metrics.json" and len(blob) <= max_art_bytes:
+                    try:
+                        parsed_m = json.loads(blob.decode("utf-8"))
+                        if isinstance(parsed_m, dict):
+                            metrics = parsed_m
+                            norm_sha = hashlib.sha256(jcs_bytes(parsed_m)).hexdigest()
+                            norm_kind = "json-canonical"
+                    except Exception:
+                        metrics = {}
+                receipt_outputs.append(
+                    {
+                        "node": f"derivative-{re.sub(r'[^a-z0-9]+', '-', Path(rel).stem.lower()).strip('-') or 'output'}",
+                        "path": rel,
+                        "raw_sha256": f"sha256:{f_sha}",
+                        "normalized_sha256": f"sha256:{norm_sha}",
+                        "normalization": norm_kind,
+                        "bytes": len(blob),
+                    }
+                )
+                if len(blob) <= max_art_bytes and len(artifacts) < 12:
+                    artifacts.append({
+                        "name": f.name,
+                        "sha256": f_sha,
+                        "content_b64": base64.b64encode(blob).decode("ascii"),
+                    })
 
         pii_hits = scan_outputs_for_pii({
-            "stdout": proc.stdout[:4000],
-            "stderr": proc.stderr[:2000],
+            "stdout": stdout_raw[:4000],
+            "stderr": stderr_raw[:2000],
             "metrics": metrics,
             "output_hashes": output_hashes,
         })
@@ -574,10 +674,64 @@ def execute_job_isolated(
             "output_bundle_sha256": output_bundle_sha,
             "container_digest": container_digest,
             "network_isolated": network_isolated,
-            "exit_code": proc.returncode,
+            "exit_code": exit_code,
             "waap_evm_address": identity.get("waap_evm_address") or "",
         }
         sig = sign_worker_receipt(identity["ed25519_seed_hex"], envelope)
+
+        # Also emit the unified RFC 8785 (JCS) `glimmer-run-receipt/1` envelope with domain-separated Ed25519 signature
+        oci_ref: str | None = None
+        oci_manifest_sha: str | None = None
+        if "@sha256:" in container_digest:
+            oci_ref, raw_d = container_digest.split("@", 1)
+            oci_manifest_sha = raw_d
+        method_slug = re.sub(r"[^a-z0-9-]+", "-", str(op.get("recipe_id") or "worker-job").lower()).strip("-") or "worker-job"
+        run_rec_id = str(op.get("run_record_id") or f"run-{op_id.replace('sha256:', '')[:12]}")
+        in_node_id = str(op.get("input_dataset_id") or "dataset-input")
+        def_sha = compute_definition_sha256(
+            method_id=f"method-{method_slug}",
+            command_argv=["python3", "job.py"],
+            provenance_mode="deterministic",
+            inputs=[{"node": in_node_id, "sha256": f"sha256:{input_sha}"}],
+            container_image=oci_ref or (container_digest if network_isolated else None),
+            oci_manifest_digest=oci_manifest_sha,
+            workflow_definition_sha=f"sha256:{actual_code_sha}",
+            parameters=op.get("params") if isinstance(op.get("params"), dict) else {},
+        )
+        unsigned_jcs_receipt = build_run_receipt(
+            attempt_id="attempt-001",
+            run_record_id=run_rec_id,
+            mode="run",
+            verdict="executed" if exit_code == 0 else "error",
+            definition_sha256=def_sha,
+            argv=["python3", "job.py"],
+            started_at=started_at,
+            finished_at=finished_at,
+            exit_code=exit_code,
+            timed_out=timed_out,
+            entrypoint="job.py",
+            entrypoint_sha256=f"sha256:{actual_code_sha}",
+            env_kind="oci-container" if (network_isolated and oci_manifest_sha) else ("datalad-sif" if network_isolated else "host-unpinned"),
+            oci_image_ref=oci_ref,
+            oci_manifest_digest=oci_manifest_sha,
+            env_overrides={"PYTHONDONTWRITEBYTECODE": "1", "HOME": "/tmp"} if network_isolated else {},
+            inputs=[{"node": in_node_id, "sha256": f"sha256:{input_sha}", "verified_where": "worker-local"}],
+            outputs=receipt_outputs,
+            isolation_requested="oci-net-none",
+            isolation_observed="oci-net-none" if network_isolated else "none",
+            resources_collector="wallclock",
+            wall_ms=wall_ms,
+            external_aex={
+                "operation_id": op_id,
+                "assignment_nonce": str(op.get("nonce") or ""),
+                "worker_id": identity["provider_id"],
+                "custody_tier": custody_tier,
+                "output_bundle_sha256": f"sha256:{output_bundle_sha}",
+                **({"waap_evm_address": identity["waap_evm_address"]} if identity.get("waap_evm_address") else {}),
+            },
+        )
+        signed_jcs_receipt = sign_receipt_ed25519(identity["ed25519_seed_hex"], unsigned_jcs_receipt)
+        v_jcs = verify_receipt(signed_jcs_receipt, expected_pubkey_hex=identity["ed25519_pubkey_hex"], require_signature=True)
 
         return {
             "operation_id": op_id,
@@ -588,10 +742,10 @@ def execute_job_isolated(
             "container_digest": container_digest,
             "network_isolated": network_isolated,
             "custody_tier": custody_tier,
-            "exit_code": proc.returncode,
+            "exit_code": exit_code,
             "walltime_s": elapsed_s,
-            "stdout": proc.stdout[:4000],
-            "stderr": proc.stderr[:2000],
+            "stdout": stdout_raw[:4000],
+            "stderr": stderr_raw[:2000],
             "metrics": metrics,
             "output_hashes": output_hashes,
             "output_bundle_sha256": output_bundle_sha,
@@ -599,6 +753,9 @@ def execute_job_isolated(
             "worker_pubkey": identity["ed25519_pubkey_hex"],
             "waap_evm_address": identity.get("waap_evm_address") or "",
             "worker_signature": sig,
+            "run_receipt": signed_jcs_receipt,
+            "run_receipt_sha256": v_jcs["receipt_sha256"],
+            "run_receipt_jcs_b64": base64.b64encode(jcs_bytes(signed_jcs_receipt)).decode("ascii"),
         }
 
 
@@ -878,6 +1035,22 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.action == "verify-receipt":
         rec = json.loads(Path(args.receipt_file).read_text(encoding="utf-8"))
+        if rec.get("schema") == RECEIPT_SCHEMA:
+            v = verify_receipt(rec, expected_pubkey_hex=args.pubkey, require_signature=True)
+            print(
+                json.dumps(
+                    {
+                        "verified": v["valid"],
+                        "schema": RECEIPT_SCHEMA,
+                        "receipt_sha256": v["receipt_sha256"],
+                        "assurance": v["assurance"],
+                        "verified_signers": v["verified_signers"],
+                        "errors": v["errors"],
+                    },
+                    indent=2,
+                )
+            )
+            return 0 if v["valid"] else 1
         sig = str(rec.get("worker_signature") or "")
         ok = verify_worker_receipt(sig, rec, expected_pubkey_hex=args.pubkey)
         print(json.dumps({"verified": ok, "operation_id": rec.get("operation_id"), "provider_id": rec.get("provider_id")}, indent=2))

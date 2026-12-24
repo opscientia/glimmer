@@ -451,6 +451,46 @@ def validate(rokb_path: Path, schema: dict, *, strict: bool = False):
                     for a in attempts
                 ):
                     errors.append(f"{path}: run-record `attempts` must be a list of dated attempt receipts with `timestamp` and `verdict`")
+                else:
+                    from glimmer.tools.receipt import verify_receipt
+
+                    for idx_a, att in enumerate(attempts):
+                        r_path_rel = att.get("receipt-path")
+                        r_sha_decl = att.get("receipt-sha256")
+                        if r_path_rel is None and r_sha_decl is None:
+                            continue
+                        if not isinstance(r_path_rel, str) or not r_path_rel.startswith("_receipts/") or ".." in Path(r_path_rel).parts:
+                            errors.append(f"{path}: run-record attempts[{idx_a}] `receipt-path` `{r_path_rel}` must live under `_receipts/`")
+                            continue
+                        if not isinstance(r_sha_decl, str) or not SHA256_PIN_RE.fullmatch(r_sha_decl.strip()):
+                            errors.append(f"{path}: run-record attempts[{idx_a}] `receipt-sha256` `{r_sha_decl}` invalid")
+                            continue
+                        full_rp = rokb_path / r_path_rel
+                        if not full_rp.is_file():
+                            errors.append(f"{path}: run-record attempts[{idx_a}] detached receipt `{r_path_rel}` missing on disk")
+                            continue
+                        try:
+                            rec_obj = json.loads(full_rp.read_text(encoding="utf-8"))
+                        except Exception as exc:
+                            errors.append(f"{path}: run-record attempts[{idx_a}] detached receipt `{r_path_rel}` invalid JSON: {exc}")
+                            continue
+                        v_rec = verify_receipt(rec_obj)
+                        if not v_rec["valid"]:
+                            errors.append(
+                                f"{path}: run-record attempts[{idx_a}] detached receipt `{r_path_rel}` invalid: {'; '.join(v_rec['errors'])}"
+                            )
+                            continue
+                        norm_decl = r_sha_decl.strip().lower()
+                        if not norm_decl.startswith("sha256:"):
+                            norm_decl = "sha256:" + norm_decl
+                        if v_rec["receipt_sha256"] != norm_decl:
+                            errors.append(
+                                f"{path}: run-record attempts[{idx_a}] `receipt-sha256` `{r_sha_decl}` != detached receipt `{v_rec['receipt_sha256']}`"
+                            )
+                        if rec_obj.get("run_record_id") != node_id:
+                            errors.append(
+                                f"{path}: run-record attempts[{idx_a}] detached receipt `run_record_id` `{rec_obj.get('run_record_id')}` != `{node_id}`"
+                            )
 
         if node_type == "dataset" and "produced-by" not in edge_types:
             warnings.append(f"{path}: dataset has no `produced-by` edge")
