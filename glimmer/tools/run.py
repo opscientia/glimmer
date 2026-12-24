@@ -453,7 +453,8 @@ def execute(run_fm, run_root, *, no_container):
     if no_container:
         rc = subprocess.run(argv, cwd=run_root, capture_output=True, text=True)
         return rc.returncode, "host subprocess (--no-container; environment unpinned)", rc.stderr[-2000:]
-    name, digest = run_fm.get("container-image"), run_fm.get("container-digest")
+    name = run_fm.get("container-image")
+    digest = run_fm.get("sif-sha256") or run_fm.get("container-digest")
     if not name or not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
         return 1, "not executed", "registered container name and full SHA-256 required; use --no-container explicitly for host execution"
     if not shutil.which("datalad"):
@@ -1477,10 +1478,14 @@ def capture_command_run(
     rr_fm["command"] = cmd_str
     rr_fm["provenance-mode"] = provenance_mode
     rr_fm["provenance-engine"] = prov_engine
+    code_commit = _git_head_sha(workdir) if script_path is not None else None
     # Describe only this run: drop anything an earlier attempt had and this one does not
     for key, value in (("workflow-script", script_rel), ("workflow-definition-sha", script_sha_hex),
+                       ("code-commit", code_commit),
                        ("datalad-run-commit", datalad_run_commit),
-                       ("container-image", container_name), ("container-digest", container_digest)):
+                       ("container-image", container_name),
+                       ("container-digest", container_digest),
+                       ("sif-sha256", container_digest)):
         if value:
             rr_fm[key] = value
         else:

@@ -23,6 +23,7 @@ LOCAL_PROFILES_DIRNAME = "_glimmer-profiles"        # researcher profiles, local
 # tokens like `T1w`, `T2w`, version strings like `1.11.1`, and similar domain conventions.
 NAME_PATTERN = re.compile(r"^[a-zA-Z0-9]+([-.][a-zA-Z0-9]+)*$")
 SHA256_PIN_RE = re.compile(r"^(?:sha256:)?[0-9a-fA-F]{64}$")
+GIT_OID_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 OUT_OF_GRAPH_EDGES = {"contributed-by", "cross-project"}  # target is out-of-graph: an identifier (ORCID/email) or a node in another project's graph (namespaced id), not a node in this index
 PUBLICATION_ROLES = {"project-output", "external-reference"}
 EXPERIMENT_STATUSES = {"planned", "active", "executed"}
@@ -109,10 +110,11 @@ def is_internal_path(path: Path, rokb_path: Path) -> bool:
     if path.name == "_glimmer-index.json" or path.name in NON_SIDECAR_DOCS:
         return True
     try:
+        #Skip internal `_glimmer-*` and `_receipts` directories (profiles, amendments, detached receipts, caches), index, and non-sidecar docs.
         rel_parts = path.relative_to(rokb_path).parts
     except ValueError:
         rel_parts = path.parts
-    return any(part.startswith("_glimmer-") or part.startswith(".") for part in rel_parts[:-1])
+    return any(part.startswith("_glimmer-") or part == "_receipts" or part.startswith(".") for part in rel_parts[:-1])
 
 
 def iter_sidecar_paths(rokb_path: Path):
@@ -256,10 +258,36 @@ def validate(rokb_path: Path, schema: dict, *, strict: bool = False):
             warnings.append(f"{path}: domain `{fm['domain']}` has no profile (curated or local); "
                             f"domain-specific fields unchecked. {_profile_hint(fm['domain'])}")
 
-        # 4. Required fields present + controlled role enum check
+        # 4. Required fields present + controlled role enum + sha256 / code-commit format checks
         for field in required:
             if field not in fm:
                 errors.append(f"{path}: missing required field `{field}` for type `{node_type}`")
+
+        field_specs = {
+            **schema["_common"]["required"],
+            **(schema["_common"].get("optional") or {}),
+            **(type_def.get("required") or {}),
+            **(type_def.get("optional") or {}),
+        }
+        if node_domain_profile:
+            aug = (node_domain_profile.get("augments") or {}).get(node_type) or {}
+            field_specs.update(aug.get("required") or {})
+            field_specs.update(aug.get("optional") or {})
+        for fname, fspec in field_specs.items():
+            if fname not in fm or fm[fname] is None:
+                continue
+            val = fm[fname]
+            if fspec == "sha256":
+                if not isinstance(val, str) or not SHA256_PIN_RE.fullmatch(val.strip()):
+                    errors.append(
+                        f"{path}: `{fname}` value `{val}` invalid; expected 64 hex chars (optionally prefixed with `sha256:`)"
+                    )
+        if "code-commit" in fm and fm["code-commit"] is not None:
+            cc_val = fm["code-commit"]
+            if not isinstance(cc_val, str) or not GIT_OID_RE.fullmatch(cc_val.strip()):
+                errors.append(
+                    f"{path}: `code-commit` value `{cc_val}` invalid; expected 40-char lowercase/uppercase hex Git commit OID"
+                )
 
         if node_type == "publication" and "role" in fm and fm["role"] not in PUBLICATION_ROLES:
             errors.append(f"{path}: publication `role` `{fm['role']}` invalid; "
@@ -334,8 +362,8 @@ def validate(rokb_path: Path, schema: dict, *, strict: bool = False):
     for node_id, (path, fm, _) in sidecar_by_id.items():
         node_type = fm.get("type")
         edges = fm.get("edges") or []
-        # Agent-protocol: findings/derivatives/run-records produced by an agent require reasoning-trace
-        if node_type in ("finding", "derivative", "run-record") and fm.get("produced-by-agent") and not fm.get("reasoning-trace"):
+        # Agent-protocol: findings/derivatives/run-records/publications produced by an agent require reasoning-trace
+        if node_type in ("finding", "derivative", "run-record", "publication") and fm.get("produced-by-agent") and not fm.get("reasoning-trace"):
             errors.append(f"{path}: {node_type} has `produced-by-agent` but no `reasoning-trace` (agent protocol)")
         # Findings must have based-on (the evidence chain)
         if node_type == "finding":

@@ -135,14 +135,15 @@ The Glimmer context file (planned at `https://glimmer.io/context/v0.1.jsonld`) m
 ## Standards mapping summary
 
 ```
-Glimmer entity     ←→  schema.org              ←→  PROV-O
-─────────────────────────────────────────────────────────────
-dataset            ←→  Dataset                 ←→  prov:Entity
-method             ←→  SoftwareApplication     ←→  prov:Activity
-derivative         ←→  Dataset / Result        ←→  prov:Entity (wasGeneratedBy method)
-finding            ←→  Claim / Assertion       ←→  prov:Entity (with reasoning-trace)
-standard           ←→  DefinedTerm / CreativeWork  ←→  (none — out-of-scope for PROV)
-publication        ←→  ScholarlyArticle        ←→  prov:Entity
+Glimmer entity     ←→  schema.org                   ←→  PROV-O
+─────────────────────────────────────────────────────────────────────────────
+dataset            ←→  Dataset                      ←→  prov:Entity
+method             ←→  SoftwareApplication / HowTo  ←→  prov:Plan
+run-record         ←→  CreateAction                 ←→  prov:Activity (hadPlan method)
+derivative         ←→  Dataset / Result             ←→  prov:Entity (wasGeneratedBy run-record)
+finding            ←→  Claim / Assertion            ←→  prov:Entity (with reasoning-trace)
+standard           ←→  DefinedTerm / CreativeWork   ←→  (none — out-of-scope for PROV)
+publication        ←→  ScholarlyArticle             ←→  prov:Entity
 ```
 
 Edge mappings:

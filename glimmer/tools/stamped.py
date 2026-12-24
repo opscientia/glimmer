@@ -47,10 +47,25 @@ PRINCIPLES = (
 
 
 _SHA256_RE = re.compile(r"(sha256:)?[0-9a-f]{64}", re.I)
+_GIT_OID_RE = re.compile(r"[0-9a-f]{40}", re.I)
 
 
 def _is_sha256(value: Any) -> bool:
     return isinstance(value, str) and bool(_SHA256_RE.fullmatch(value))
+
+
+def _has_container_pin(run_fm: dict) -> bool:
+    return bool(run_fm.get("container-image")) and (
+        _is_sha256(run_fm.get("container-digest"))
+        or _is_sha256(run_fm.get("sif-sha256"))
+        or _is_sha256(run_fm.get("oci-manifest-digest"))
+    )
+
+
+def _has_code_pin(run_fm: dict) -> bool:
+    return _is_sha256(run_fm.get("workflow-definition-sha")) or bool(
+        _GIT_OID_RE.fullmatch(str(run_fm.get("code-commit") or "").strip())
+    )
 
 
 def _is_pinned(pin: dict) -> bool:
@@ -157,8 +172,8 @@ def check_stamped(rokb: Path, project_root: Optional[Path] = None, program: Opti
         # A clean tree shows nothing is pending, not that every past edit was explained.
         found["T.3"] = ("partial", f"{n} uncommitted changes" if n else "all changes are committed; reasons for manual edits are not checked")
     share("T.4", sum(bool(r.get("provenance-engine")) for r in runs), len(runs), "runs were recorded by software")
-    contained = [r for r in runs if r.get("container-image") and _is_sha256(r.get("container-digest"))]
-    share("T.5", sum(_is_sha256(r.get("workflow-definition-sha")) for r in contained), len(runs), "runs pin both the script and the container")
+    contained = [r for r in runs if _has_container_pin(r)]
+    share("T.5", sum(_has_code_pin(r) for r in contained), len(runs), "runs pin both the script and the container")
     share("P.1", len(contained), len(runs), "runs used a pinned container; what it reads from the computer is not checked", best="partial")
     share("P.2", len(contained), len(runs), "runs name their container and its hash")
     share("P.3", sum(_is_tracked(root, r["container-image"]) for r in contained), len(runs), "runs use a container whose image is committed; its recipe is not checked", best="partial")

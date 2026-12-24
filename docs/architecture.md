@@ -39,16 +39,16 @@ flowchart LR
 
 ## 2. Canonical Contract Registry
 
-All versioned artifacts in `opscientia/glimmer` lock to `glimmer/schema/glimmer-version` (`0.9.1`) and are checked in CI by `tests/test_contract_drift.py`.
+Version axes in `opscientia/glimmer` are explicitly decoupled by compatibility rules and checked in CI by `tests/test_contract_drift.py`:
 
-| Contract / Artifact | Current Identifier | Producer | Verifier / Consumer | Notes |
+| Contract / Artifact | Current Identifier | Producer | Verifier / Consumer | Compatibility Rule |
 |---|---|---|---|---|
-| **Package & Schema Version** | `0.9.1` | `glimmer/schema/glimmer-version`, `pyproject.toml`, `CITATION.cff` | `glimmer/tools/cli.py` (`glimmer version`), `tests/test_contract_drift.py` | Single source of truth for schema `major.minor.patch`. |
-| **Sidecar Schema Contract** | `schema-version: "0.9.1"` | `glimmer/schema/frontmatter.yaml`, `glimmer/schema/schema.md` | `glimmer/tools/validate.py` | Defines all 15 core entity types, allowed edges, and profile merge rules. |
-| **Enriched Graph Index** | `"schema": "glimmer/v0.7.0"` .. `"glimmer/v0.9.1"` | `glimmer/tools/sync.py` (`sync_rokb`) | `glimmer/tools/validate.py`, `glimmer/tools/query.py` | Backwards-compatible superset of `{id, type, path}` with compact edges and summaries. |
+| **Package & Schema Version** | `0.9.1` | `glimmer/schema/glimmer-version`, `pyproject.toml`, `CITATION.cff` | `glimmer/tools/cli.py` (`glimmer version`), `tests/test_contract_drift.py` | Single source of truth for release `major.minor.patch`. |
+| **Sidecar Schema Contract** | `schema-version: "0.9.1"` | `glimmer/schema/frontmatter.yaml`, `glimmer/schema/schema.md` | `glimmer/tools/validate.py` | Defines all 15 core entity types, `sha256` / 40-hex `code-commit` formats, allowed edges, and profile merge rules. |
+| **Enriched Graph Index** | `"schema": "glimmer/v0.7.0"` .. `"glimmer/v0.9.1"` | `glimmer/tools/sync.py` (`sync_rokb`) | `glimmer/tools/validate.py`, `glimmer/tools/query.py` | `glimmer sync --check` accepts any compatible `glimmer/v0.7*`..`glimmer/v0.9*` index schema when node contents match, so patch releases never break downstream CI. |
 | **Runner Provenance Manifest** | `"glimmer-run-version": "glimmer-run 0.9.1"` | `glimmer/tools/run.py` (`RUNNER_VERSION`) | `glimmer/tools/run.py`, external workspace evidence importers | Emitted via `--manifest <path>`; records `summary` and per-run verdicts. |
-| **Worker Signed Receipt (v1)** | `"schema": "glimmer-worker-sig-v1"` | `glimmer/tools/worker.py` | `glimmer/tools/worker.py` (`ed25519_verify`), hub verifiers | Ed25519 signature over canonical sorted-key JSON (`worker_id`, `job_id`, `image`, `input_hashes`, `output_hashes`, `metrics`). |
-| **Unified Run Receipt (Target v1)** | `"schema": "glimmer-run-receipt/1"` | Phase 2 unified `run.py` + `worker.py` | Core `validate.py` + hosted workspace verifiers | RFC 8785 (JCS) canonical JSON unifying local CLI, DataLad/ReproNim, and OCI worker receipts (Section 4). |
+| **Worker Signed Receipt (v1)** | `"schema": "glimmer-worker-sig-v1"` | `glimmer/tools/worker.py` | `glimmer/tools/worker.py` (`ed25519_verify`), hub verifiers | Ed25519 signature over canonical sorted-key JSON (`operation_id`, `provider_id`, `custody_tier`, `code_sha256`, `input_dataset_hash`, `output_bundle_sha256`, `container_digest`, `network_isolated`, `exit_code`, `waap_evm_address`). |
+| **Unified Run Receipt (v1)** | `"schema": "glimmer-run-receipt/1"` | Detached `_receipts/<sha256>.json` (`run.py` + `worker.py`) | Core `validate.py` + hosted workspace verifiers | RFC 8785 (JCS) canonical JSON stored as immutable detached files and referenced via slim `kebab-case` `run-record.attempts[]` pointers (Section 4). |
 
 ---
 
@@ -72,14 +72,33 @@ Glimmer layers typed provenance over DataLad and ReproNim without duplicating la
 
 ---
 
-## 4. Unified Execution Receipt Specification (`glimmer-run-receipt/1`)
+## 4. Unified Detached Execution Receipt Specification (`glimmer-run-receipt/1`)
 
-To eliminate translation drift between local CLI runs (`glimmer-run 0.9.1`), federated OCI/Apptainer workers (`glimmer-worker-sig-v1`), and hosted workspace verifiers, Phase 2 standardizes on a single **RFC 8785 JSON Canonicalization Scheme (JCS)** receipt envelope (`glimmer-run-receipt/1`) for both `run-record.attempts[]` and remote worker completions:
+To preserve YAML sidecar readability (`kebab-case`) while guaranteeing byte-identical cryptographic verification across Python, Node.js, and Rust verifiers, Glimmer stores each execution receipt as an **immutable detached RFC 8785 JSON Canonicalization Scheme (JCS) file** at `<rokb>/_receipts/<receipt_sha256>.json` (`snake_case`) and records a slim `kebab-case` pointer in `run-record.attempts[]`:
+
+```yaml
+# Inside run-record YAML sidecar (`kebab-case`):
+attempts:
+  - attempt-id: attempt-001
+    timestamp: "2026-12-24T04:00:14Z"
+    mode: run
+    verdict: executed
+    tier: execute
+    exit-code: 0
+    receipt-sha256: "sha256:<64-hex>"
+    receipt-path: "_receipts/<64-hex>.json"
+    runner-version: "glimmer-run 0.9.1"
+```
+
+Detached `_receipts/<64-hex>.json` payload (`glimmer-run-receipt/1`):
 
 ```json
 {
   "schema": "glimmer-run-receipt/1",
-  "attempt_id": "att_01j...",
+  "attempt_id": "attempt-001",
+  "run_record_id": "run-example",
+  "mode": "run",
+  "verdict": "executed",
   "definition_sha256": "sha256:<64-hex>",
   "code": {
     "repo": "https://.../code.git",
@@ -122,8 +141,8 @@ To eliminate translation drift between local CLI runs (`glimmer-run 0.9.1`), fed
   ],
   "execution": {
     "argv": ["python3", "analysis/run.py"],
-    "started_at": "2026-12-23T04:00:00Z",
-    "finished_at": "2026-12-23T04:00:14Z",
+    "started_at": "2026-12-24T04:00:00Z",
+    "finished_at": "2026-12-24T04:00:14Z",
     "exit_code": 0,
     "timed_out": false,
     "isolation": {
@@ -132,12 +151,19 @@ To eliminate translation drift between local CLI runs (`glimmer-run 0.9.1`), fed
     }
   },
   "resources": {
-    "collector": "con-duct | cgroup-v2 | none",
-    "wall_s": 14.203,
-    "cpu_s": 11.84,
+    "collector": "con-duct | cgroup-v2 | wallclock | none",
+    "wall_ms": 14203,
+    "cpu_ms": 11840,
     "peak_rss_bytes": 412876800
   },
-  "assurance": "reported | worker-signed | quorum-2of2 | reproduced",
+  "external": {
+    "aex": {
+      "operation_id": "sha256:<64-hex>",
+      "assignment_nonce": "q-001",
+      "worker_id": "swarm-node-a",
+      "custody_tier": "open-public"
+    }
+  },
   "signatures": [
     {
       "key_id": "ed25519:<64-hex-pubkey>",
@@ -148,10 +174,11 @@ To eliminate translation drift between local CLI runs (`glimmer-run 0.9.1`), fed
 ```
 
 **Design invariants of `glimmer-run-receipt/1`:**
-- **RFC 8785 (JCS) canonicalization** guarantees byte-identical digests across Python, Node.js, and Rust verifiers.
-- **No personal identifiers** (such as operator emails or local home-directory paths) enter the signed payload.
-- **`resources` is telemetry-only** and excluded from output equivalence comparisons across heterogeneous hardware.
-- **Failed or timed-out executions** still emit a receipt (`exit_code != 0`) so negative runs and crashes remain auditable instead of disappearing silently.
+- **RFC 8785 (JCS) + domain-separated signatures:** Signatures are computed over `"glimmer-run-receipt/1\n" + JCS(receipt_without_signatures_or_assurance)`, and `receipt_sha256` is `"sha256:" + sha256(JCS(receipt_without_signatures_or_assurance))`. Verifier-assigned `assurance` (`reported | worker-signed | quorum-2of2 | reproduced`) is derived by the verifier/coordinator rather than self-asserted inside the worker-signed body.
+- **Integer resource units (`wall_ms`, `cpu_ms`, `peak_rss_bytes`)** avoid IEEE-754 float serialization edge cases across languages; `resources` remains telemetry-only and excluded from output equivalence checks.
+- **Explicit env-override hashing:** `env_vars_sha256` hashes only explicit runner/recipe environment overrides (never ambient `os.environ` secrets or tokens).
+- **No personal identifiers** (operator emails or home-directory paths) enter the signed payload.
+- **Failed or timed-out executions** emit a receipt (`exit_code != 0`) so negative runs and crashes remain auditable.
 
 ---
 
